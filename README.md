@@ -15,10 +15,11 @@ for one's own productions.
 
 ## Contents
 
-- `SKILL.md` — the skill (≈460 lines): precision rules, evidence labels, the
+- `SKILL.md` — the skill (≈670 lines): precision rules, evidence labels, the
   5-stage pipeline (ingest → tool-based scene detection and pacing map →
-  verified transcript → audio metrics → layered report), batch mode and
-  creator profiles, and the 8-layer report format.
+  verified transcript → audio metrics → layered report), the measured
+  deep-visual layer (Tahap 1.5: `visual_dalam` v1/v2 + the V4 reading
+  protocol), batch mode and creator profiles, and the 8-layer report format.
 - `references/breakdown-pacing.md` — measurement spec for the frame→time map
   (`times.txt`) and counted pacing metrics (`pacing.txt`): cut counts, gap
   statistics, slow-open/static/very-fast/single-shot flags.
@@ -34,9 +35,22 @@ for one's own productions.
 - `references/kandidat-sintesis.md` — the synthesis candidate registry: donor
   skills and precision tools, license checks, and absorb/adapt/queue
   verdicts.
+- `references/visual-dalam.md` — metric definitions and `[T]` thresholds for
+  the deep-visual layer: transition taxonomy and classification thresholds,
+  per-shot palette/tone/texture metrics, the Sample & Tile depth map, and the
+  V2 composition/lighting metrics with their label-mapping rules. The
+  measuring engine is `scripts/ukur_visual.py`.
+- `references/protokol-visual-dalam.md` — the V4 reading protocol: a 9-point
+  checklist per sampled frame (plus tiles), a diagram-character block,
+  per-shot batching rules and a scene-synthesis rule — structured by-eye
+  judgement anchored to the measured `v1`/`v2` numbers, with the right to
+  confirm or correct `v2` labels in writing.
 
 ## Version history
 
+- **3.5.0** (2026-12-02) — deep-visual layer V4: the reading protocol. New `references/protokol-visual-dalam.md` — structured by-eye judgement over the measured output: a 9-point checklist per sampled frame, a diagram-character block, per-shot batching rules and a scene-synthesis rule (>40% dominant-colour shift), anchored to the `v1`/`v2` numbers (palette must be compared; `v2` technique labels are confirmed or corrected with written reasons; key-light direction is read from shadows). Runs fully without OCR — on-screen text is read by eye on frames/tiles, OCR input is an optional slot pending a user decision on the OCR engine. First recorded run: 11 test frames (7 Fern + 4 Tambora) filled completely, no checklist item blocked — 6 confirmations and 5 reasoned corrections of `v2` labels, 2 complete diagram-character blocks, and the scene-synthesis rule catching an intra-shot segment boundary the scene detector missed.
+- **3.4.0** (2026-12-02) — deep-visual layer V2: measured composition and lighting, added to `scripts/ukur_visual.py` as `--lapis v2` (composition methods adapted from cvflix and lighting metrics from rea-video, both rewritten): Shi-Tomasi thirds proximity, flip symmetry, Canny+Hough leading lines and quadrant balance, combined into a 0–100 score plus a nearest-technique label from an 8-class pixel-derivable vocabulary (raw scores always stored beside the label); contrast ratio from luminance percentiles, shadow-edge softness and subject-region colour temperature; light direction emitted only as a `[T]` candidate. Full shot coverage on the three fixed test clips (pilot-A 6/6, Tambora 5/5, Fern 76/76) at +0.6–7% runtime over V1. Directed sanity checks: 5 of 9 known frames matched the eye; whole-frame wrong-label rates 27.8% (pilot-A) / 13.3% (Tambora) / 5.3% (Fern), all under the plan's 30% fail threshold, with the failure pattern (feature proxy catches subject contours and text lines, not structure) recorded as calibration debt. The YuNet face-region path is defensive and opt-in via `--model-yunet` only — it was not loaded in the recorded run; all numbers use the documented sharpest-region fallback.
+- **3.3.0** (2026-12-02) — deep-visual layer V1: new `scripts/ukur_visual.py` writes a `visual_dalam.v1` section to `visual.json` — per-boundary transition classification from frame-diff + luminance profiles (`hard_cut` / fades to black or white / `dissolve` / wipe candidate, each with confidence and supporting numbers), J/L-cut candidates from audio RMS jumps, per-shot k-means palette (hex + share), signalstats saturation/brightness summarised per shot, and classic texture metrics (Laplacian-variance sharpness, noise σ, flat-block %, entropy), plus video-level aggregates. Sampling follows the Sample & Tile doctrine (`--kedalaman CEPAT|STANDAR|DALAM`, `--ubin 0|2|3`, `--frame-per-shot`); sampled frames and tiles are saved for later layers; metric definitions live in the new `references/visual-dalam.md`. First recorded runs: pilot-A 5/5 boundaries classified correctly against frame-by-frame eye checks; the Tambora final — where the old detector saw only 4 cuts — yields 40 transitions (36 dissolves + 4 hard cuts) at clean precision, with recall 73% against the production boundary list (dense dissolves merging together) recorded as `[T]` calibration debt.
 - **3.2.0** (2026-12-02) — open-source tool absorption: `ukur_video.py` gains an optional `--detector scenedetect` mode (PySceneDetect, BSD-3-Clause — ContentDetector, same output format; the ffmpeg mode is unchanged and remains the default); new `scripts/transkrip_video.py` (faster-whisper, MIT) makes the Tahap 2 transcript a shipped machine — `[MM:SS] teks` segment lines plus a `#` summary block (word count, rough WPM), the format script-analyzer consumes; yt-dlp (Unlicense) is documented as the URL intake tool behind an explicit user-permission gate, never a default. Script references renamed to the canonical `script-forge`.
 - **3.1.1** (2026-12-02) — prerequisite fix: `scripts/ukur_video.py` now checks ffmpeg/ffprobe and the Python packages `Pillow` + `imagehash` at startup and fails early with a clear message (previously the missing-package failure surfaced midway, after scene detection had already run); the requirement is stated as a hard prerequisite in the SKILL.
 - **3.1.0** (2026-12-02) — the skill ships its measurement engine: `scripts/ukur_video.py` (scene detection, the fixed `pacing.txt` format, dhash frame dedup, labelled contact grids), harvested from the proven Fern production measurement pipeline. First recorded run: the Fern reference video "How a Pilot Hijacked a Plane" (716 s) → 75 cuts, 75 frames after dedup, 5 grids; two consecutive runs produce identical text outputs.

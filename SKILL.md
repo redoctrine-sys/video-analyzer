@@ -14,7 +14,7 @@ description: >-
   youtube-video-analyzer (dedup/tiling/dry-run video panjang + profil
   kreator — saduran v3 atas izin user), dan claude-vision
   (cross-check gerak via video native Gemini — saduran v3 atas izin
-  Owner). Use when the
+  user). Use when the
   user says "analisis video ini", "bedah video", "analyze this video",
   "teardown video", "deconstruct", "pelajari video
   acuan ini", "kenapa video ini berhasil", "bedah per lapis", or pastes a
@@ -128,8 +128,9 @@ analisis — itu karangan.**
   Catat sebagai `[TERBUKTI-METADATA]`.
 - Buat folder kerja per video: `frames/`, `frames/times.txt`,
   `pacing.txt`, `transcript.txt`, `scenes.csv`, `meta.txt`,
-  `audio-metrics.txt`. (`times.txt` dan `pacing.txt` adalah keluaran
-  wajib lapisan breakdown — lihat Tahap 1.)
+  `audio-metrics.txt`, `visual_frames/`, `visual.json`. (`times.txt` dan `pacing.txt` adalah keluaran
+  wajib lapisan breakdown — lihat Tahap 1; `visual_frames/` dan
+  `visual.json` adalah keluaran Lapis Visual Dalam — lihat Tahap 1.5.)
 - **Mesin ukur resmi:** `scripts/ukur_video.py <video> --out
   <folder-kerja>` menghasilkan `meta.txt`, `scenes.csv`, `pacing.txt`,
   `frames/` + `times.txt`, dan `grids/` dalam satu jalan — dipanen dari
@@ -201,6 +202,114 @@ penuh di `references/breakdown-pacing.md`:
   potong dulu dengan ffmpeg (`-ss`/`-to`) lalu jalankan tahap ini
   pada jendelanya, dan labeli rentangnya di laporan.
 
+### Tahap 1.5 — Lapis Visual Dalam (ukur_visual.py)
+
+Lapisan ukur visual per shot dan per batas shot — transisi
+terklasifikasi, palet/tone, dan tekstur — semuanya dari tool, semua
+berstatus **[T]** (terukur alat, belum terkalibrasi terhadap
+penilaian manusia). Definisi metrik, taksonomi transisi, dan semua
+ambang: `references/visual-dalam.md`. Metode klasifikasi transisi
+dari profil frame-diff adalah saduran **watchutube**
+(mercyofel247-prog/ab, tanpa berkas lisensi — DISADUR atas izin
+user 2026-12-02, ditulis ulang dengan kode sendiri).
+
+- **Mesinnya:** `scripts/ukur_visual.py <video> --out <folder-kerja>
+  --lapis v1 [--kedalaman CEPAT|STANDAR|DALAM] [--frame-per-shot N]
+  [--ubin 0|2|3] [--detector ffmpeg|scenedetect]`, dijalankan dengan
+  `venv-analyzer/bin/python`. Menulis seksi `visual_dalam.v1` ke
+  `visual.json` di folder kerja (seksi lapis lain tidak disentuh) dan
+  frame contoh + ubin ke `visual_frames/` untuk lapis berikutnya.
+- **Prasyarat keras:** ffmpeg/ffprobe di PATH + numpy, Pillow,
+  opencv (cv2), scikit-learn (semua sudah ada di `venv-analyzer`;
+  tanpa pin baru). Skrip memeriksa di awal dan berhenti dengan pesan
+  jelas bila ada yang kurang. Ia membaca daftar shot dari
+  `scenes.csv` folder kerja — bila berkas itu belum ada, skrip gagal
+  di awal ("jalankan ukur_video.py dulu"), kecuali `--detector`
+  disebut eksplisit untuk deteksi di tempat lewat jalur yang sama
+  dengan `ukur_video.py`.
+- **Isi seksi `v1`:** per batas shot — jenis transisi
+  (`hard_cut`/`fade_dari_ke_hitam`/`fade_dari_ke_putih`/`dissolve`/
+  `kandidat_wipe`) + `keyakinan` + angka pendukung + kandidat J/L-cut
+  dari lompatan RMS audio; batas punya dua sumber: `scenes.csv` dan
+  `sapuan` (kandidat gradual tambahan dari sapuan diff 2 fps —
+  dissolve antar still yang luput dari detektor adegan). Per shot —
+  palet k-means (hex + porsi), saturasi/kecerahan rata-rata
+  (`signalstats`), tekstur klasik (ketajaman Laplacian, σ noise,
+  % blok datar, entropi, kepadatan tepi) + penanda `diagram`. Agregat
+  — palet keseluruhan, kurva tone per menit, distribusi transisi.
+- **Doktrin Sampel & Ubin:** beban = frame contoh × ubin, bukan
+  durasi video. CEPAT = 1 frame/shot tanpa ubin; STANDAR (baku) =
+  3 frame/shot + ubin 3×3 hanya pada shot berpenanda `diagram`;
+  DALAM = 3 frame/shot + contoh per detik pada shot ≥ 30 dtk
+  (dibatasi 300 frame) + ubin pada semua frame contoh.
+- **Cara memakai di laporan:** angka `v1` adalah bahan lapis (5)
+  ART/VISUAL dan (6) BEDAH VISUAL — kutip sebagai `[TERBUKTI-FRAME]`
+  dengan status [T]-nya dinyatakan; klasifikasi berkeyakinan rendah
+  atau `detail.sinyal_lemah = true` tidak boleh disajikan sebagai
+  vonis. Kandidat J/L-cut selalu disebut kandidat.
+- Bukti jalan pertama (2026-12-02, uji paket V1): pilot-A 37,5 dtk →
+  5/5 batas terklasifikasi benar saat dicek mata (semua hard cut);
+  final Tambora (penuh dissolve antar still; detektor lama hanya
+  menemukan 4 cut) → transisi gradual terlaporkan sebagai dissolve
+  lewat sapuan; video Fern 716 dtk → palet agregat konsisten dengan
+  catatan "abu-abu desaturasi + biru dingin". Angka lengkap +
+  kalibrasi ambang yang masih terbuka: berkas uji paket V1 di folder
+  riset analyzer.
+- **Lapis V2 — komposisi + cahaya terukur** (paket V2, v3.4.0):
+  perluasan mesin yang sama, `ukur_visual.py <video> --out
+  <folder-kerja> --lapis v2 [--model-yunet <path>]` — atau
+  `--lapis semua` untuk V1+V2 satu jalan. V2 menumpang frame contoh
+  + seksi `v1` dari jalan V1 (parameter kedalaman yang sama, tidak
+  ada sampling baru); bila seksi `v1` belum ada, skrip gagal di
+  awal. Isi seksi `visual_dalam.v2`: per frame contoh — komposisi
+  terukur saduran metode cvflix (`thirds` dari sudut Shi-Tomasi,
+  `simetri` flip, garis pemandu Canny+Hough per kelas sudut,
+  `keseimbangan` intensitas) → `skor_komposisi` 0–100 + label
+  `teknik_terdekat` dari kosakata taksonomi komposisi (skor mentah
+  selalu disimpan di samping labelnya); cahaya terukur saduran
+  rea-video pada `wilayah_ukur` (`rasio_kontras` persentil,
+  `kelembutan` tepi, `suhu_warna` dari rasio kanal, arah cahaya
+  hanya sebagai kandidat berlabel [T]). Agregat per shot + per
+  video (skor median, distribusi teknik). `wilayah_ukur` selalu
+  dicatat per frame: `wajah_yunet` bila pemanggil menyebut
+  `--model-yunet` dengan berkas model yang ia verifikasi sendiri
+  (jalur ini belum teruji — model tidak disalin ke skill ini),
+  selain itu `wilayah_tertajam` (blok Laplacian tertinggi) sebagai
+  taksiran — pada wilayah taksiran ini `kelembutan` bias ke
+  "keras", baca dengan catatan di `references/visual-dalam.md`.
+  Definisi metrik, rumus skor, dan aturan pemetaan label: berkas
+  yang sama, bagian Lapis V2. Bukti jalan pertama (2026-12-02, uji
+  paket V2): ketiga klip uji tetap terukur penuh (pilot-A 6/6 shot,
+  Tambora 5/5, Fern 76/76); label teknik salah total 5/18 frame
+  pilot-A, 2/15 Tambora, 4/76 Fern pada cek mata grid — di bawah
+  ambang gagal 30%, dengan dua utang kalibrasi tercatat (kelas
+  `center` pada subjek besar terpusat; stabilitas label di sekitar
+  ambang simetri).
+- **Lapis V4 — protokol baca visual-dalam** (paket V4, v3.5.0):
+  lapis penilaian mata terstruktur di atas keluaran ukur —
+  BUKAN skrip. Protokol penuh: `references/protokol-visual-dalam.md`
+  (checklist 9 butir per frame contoh + blok karakter diagram +
+  aturan batching per shot + aturan sintesis adegan). Dijalankan
+  sesudah `--lapis v1` dan `--lapis v2` pada folder kerja yang
+  sama, sebelum/seiring penulisan lapis (5) dan (6). Cakupan
+  mengikuti tingkat kedalaman jalan ukurnya: CEPAT = hanya frame
+  kunci; STANDAR (baku) = semua frame contoh shot yang dibedah;
+  DALAM = ditambah ubin pada semua frame diagram/teks. Isiannya
+  terjangkar ke angka `v1`/`v2` (palet wajib dibandingkan, label
+  teknik `v2` dikonfirmasi atau dikoreksi dengan alasan tertulis,
+  arah cahaya dibaca dari bayangan) dan berstatus **[T] permanen**
+  untuk yang bersifat penilaian. Hasilnya adalah catatan per frame
+  dalam format baku protokol, tinggal di **laporan analisis**
+  (diringkas ke lapis (5), ditulis per shot di lapis (6)) — bukan
+  JSON, dan koreksinya tidak menimpa `visual.json`. Protokol
+  berjalan TANPA OCR (teks layar = bacaan mata pada frame/ubin;
+  kotak OCR adalah masukan opsional menunggu keputusan user soal
+  mesin OCR). Bukti jalan pertama (2026-12-02, uji paket V4):
+  11 frame uji (7 Fern + 4 Tambora) terisi penuh — 6 konfirmasi
+  dan 5 koreksi label `v2`, 2 blok karakter diagram lengkap,
+  aturan sintesis adegan menangkap batas segmen di dalam satu
+  shot detektor Tambora yang lolos dari detektor adegan.
+
 ### Video panjang (dedup, tiling, dry-run)
 
 Untuk video > ±30 menit atau batch besar, jalankan lapisan video
@@ -250,7 +359,7 @@ Dari trek audio dengan ffmpeg:
 
 Audio yang tidak bisa diukur (mis. hanya katalog, tanpa file) →
 lapis voice/audio berlabel `[BP]` atau dinyatakan gelap, seperti
-perlakuan batch analisis awal.
+perlakuan batch 1 A1.
 
 ### Tahap 3.5 — Cross-check video native (OPSIONAL — Gemini)
 
@@ -284,7 +393,7 @@ Tulis per lapis, urutan tetap (a–g). Detail tiap lapis ada di bagian
 - Mode batch/akun: 1 file per akun berisi beberapa video boleh, tapi
   lapis yang belum berbasis bedah isi wajib `[BP]` dan caveat-nya
   ditulis di kepala file — jangan biarkan bedah katalog menyamar
-  sebagai bedah isi (pelajaran batch analisis awal: transkrip 0/13 = lapis
+  sebagai bedah isi (pelajaran batch 1 A1: transkrip 0/13 = lapis
   naskah/dialog/voice sebagian besar `[BP]`).
 - **Profil kreator:** bila ≥ 3 video dari kanal yang sama sudah
   dianalisis, distilasi profil kreatornya (gaya hook, pacing khas,
@@ -382,6 +491,13 @@ diiringinya, SFX yang teridentifikasi, sinkronisasi audio-visual
 render style), palet dominan 3–4 warna, teks di layar (subtitle bakar,
 logo, watermark, title card — posisi & konsistensi), konsistensi gaya
 antar-shot. Ini lapis sintesis; bedah per-shot-nya ada di lapis (6).
+Bila `visual.json` tersedia: palet dan tone dikutip dari seksi `v1`,
+dan karakter komposisi/cahaya keseluruhan (distribusi teknik, skor
+median, kelas kontras dominan) dikutip dari seksi `v2` — angka
+terukur menggantikan kesan bebas untuk butir yang terukur. Bila
+protokol baca V4 dijalankan (Tahap 1.5), bacaannya ikut menjadi
+bahan sintesis lapis ini: konsistensi sistem kartu/aksen diagram
+antar shot, hierarki teks layar, dan pola kelas frame.
 
 **(6) Bedah visual per adegan.** Shot list bernomor mengikuti Tahap 1.
 Per shot: rentang waktu + rentang frame + judul singkat, lalu blok
@@ -391,9 +507,21 @@ deconstructor yang dipadatkan:
   posisi frame, gerak); palet shot ini
 - **Kamera** — shot type, angle, movement + speed, lens character, DOF
 - **Lighting & grade** — sumber, arah, kualitas; temperatur, saturasi,
-  gaya grade, kontras
+  gaya grade, kontras. Bila `visual.json` seksi `v2` tersedia, angka
+  komposisi shot ini (`skor_komposisi`, `teknik_terdekat`, thirds/
+  simetri/garis dominan) dan cahaya terukurnya (`rasio_kontras`,
+  `kelembutan`, `suhu_warna`, `wilayah_ukur`) dikutip dari sana
+  sebagai jangkar terukur blok ini — kesan mata hanya untuk yang
+  tidak terukur, dan perbedaan ukur-vs-mata dicatat, bukan dipilih
+  diam-diam
 - **Transisi** — cara masuk/keluar shot, catatan pacing
 - **Teks di layar** — subtitle/teks yang terbaca di frame shot ini
+
+Bila catatan protokol V4 (`references/protokol-visual-dalam.md`)
+ada untuk shot ini, cantumkan vonis protokolnya di blok shot:
+kelas frame, serta konfirmasi/koreksi label teknik `v2` beserta
+alasannya — koreksi dicatat di samping angka ukurnya, tidak
+menimpanya; shot diagram/kartu memuat blok karakter diagramnya.
 
 Untuk video panjang, shot minor boleh diringkas 2–3 baris; shot kunci
 (hook, titik balik, klimaks, penutup) wajib blok penuh. Jangan
@@ -481,6 +609,20 @@ di `references/kandidat-sintesis.md`):
 - **yt-dlp** (Unlicense) — **DISERAP sebagai alat**: unduh intake
   Tahap 0 untuk masukan URL — hanya dengan izin user, bukan
   langkah default (lihat Tahap 0).
+- **signalstats** (filter bawaan ffmpeg, LGPL/GPL mengikuti build
+  ffmpeg) — **DISERAP sebagai alat**: lintasan ukur luminans/saturasi
+  per frame untuk `ukur_visual.py` Tahap 1.5 (palet/tone Lapis
+  Visual Dalam V1); tidak ada kode yang disalin, filter dipanggil
+  lewat ffprobe.
+- **OpenCV (cv2) — algoritma CV klasik bawaannya** (Shi-Tomasi
+  `goodFeaturesToTrack`, Canny, `HoughLinesP`, Sobel, Laplacian) —
+  **DISERAP sebagai alat**: mesin hitung komposisi + cahaya Lapis
+  Visual Dalam V2 di `ukur_visual.py` Tahap 1.5; API yang dipakai
+  stabil di cv2 5.x yang sudah terpasang di `venv-analyzer`,
+  tanpa pin baru. Detektor wajah YuNet (`cv2.FaceDetectorYN`)
+  dirancang sebagai jalur opsional `--model-yunet` tetapi modelnya
+  BELUM diserap — belum ada berkas model terverifikasi di skill
+  ini, jadi jalur wajah belum aktif/teruji.
 
 ## Hubungan dengan skill lain
 
