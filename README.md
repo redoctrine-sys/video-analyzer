@@ -1,0 +1,52 @@
+# video-analyzer
+
+A standalone skill for dissecting a finished video (URL or local file) into a
+layered, precision analysis report: storyline/structure, script, dialogue,
+voice/audio, art/visual, hook & CTA patterns, a per-scene visual breakdown,
+per-scene recreation prompts, and a replication playbook. Hard precision
+rules throughout — timestamps and pacing come only from tool output,
+transcripts are verified, and every claim carries an evidence label
+(`[TERBUKTI-*]` / `[INFERENSI]` / `[TIDAK TERBACA]`).
+
+The skill is written in Bahasa Indonesia. It is the video counterpart of
+`script-analyzer` (which dissects the script as text) and `audio-analyzer`
+(which dissects the sound in depth). It is an analysis skill, not a QC tool
+for one's own productions.
+
+## Contents
+
+- `SKILL.md` — the skill (≈460 lines): precision rules, evidence labels, the
+  5-stage pipeline (ingest → tool-based scene detection and pacing map →
+  verified transcript → audio metrics → layered report), batch mode and
+  creator profiles, and the 8-layer report format.
+- `references/breakdown-pacing.md` — measurement spec for the frame→time map
+  (`times.txt`) and counted pacing metrics (`pacing.txt`): cut counts, gap
+  statistics, slow-open/static/very-fast/single-shot flags.
+- `references/pola-hook-cta.md` — hook taxonomy (7 categories), three-layer
+  hook alignment, madlib templates, pattern-interrupt inventory, and CTA
+  mechanics with a strength scale.
+- `references/video-panjang.md` — long-video layer: low-resolution analysis
+  copies, perceptual-hash frame dedup, grid tiling, two-level dry runs, and
+  the creator-profile distillation spec.
+- `references/cross-check-gemini.md` — the optional Gemini native-video
+  motion cross-check protocol: structured motion-only questions, model
+  timestamps treated as indicative only, disagreements recorded as gaps.
+- `references/kandidat-sintesis.md` — the synthesis candidate registry: donor
+  skills and precision tools, license checks, and absorb/adapt/queue
+  verdicts.
+
+## Version history
+
+- **3.0.0** (2026-12-02) — long-video layer and Gemini motion cross-check
+  adapted (methods rewritten, no code copied) from two gray-license donors
+  with the user's permission; donors now 6 sources.
+- **2.0.0** (2026-12-02) — breakdown & pacing layer and hook/pattern/CTA
+  layer absorbed from two MIT-licensed donors; format & angle summary and
+  replication playbook added to the report.
+- **1.0.0** (2026-12-02) — initial release: synthesis of a per-scene visual
+  deconstructor and a layered per-video analysis format, with evidence
+  labels and tool-only timestamps.
+
+## License
+
+Proprietary — all rights reserved. See `LICENSE`.

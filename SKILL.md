@@ -1,0 +1,459 @@
+---
+name: video-analyzer
+description: >-
+  Bedah video jadi (URL atau file lokal) menjadi laporan analisis presisi
+  berlapis: storyline/struktur, naskah, dialog, voice/audio, art/visual,
+  pola hook & CTA, bedah visual per adegan, prompt rekreasi per adegan,
+  dan replication playbook — dengan timestamp dan pacing dari output
+  tool, transkrip terverifikasi, dan label bukti di setiap klaim.
+  Sintesis dari video-scene-deconstructor (bedah visual per adegan),
+  format analisis berlapis A1/story-analysis-core (storyline · naskah ·
+  dialog · voice/audio · art/visual, 1 file per video), video-breakdown
+  (peta frame→waktu + metrik pacing terukur), video-analyze
+  (taksonomi pola hook/CTA + kerangka pelaporan playbook),
+  youtube-video-analyzer (dedup/tiling/dry-run video panjang + profil
+  kreator — saduran v3 atas izin user), dan claude-vision
+  (cross-check gerak via video native Gemini — saduran v3 atas izin
+  user). Use when the
+  user says "analisis video ini", "bedah video", "analyze this video",
+  "teardown video", "deconstruct", "pelajari video
+  acuan ini", "kenapa video ini berhasil", "bedah per lapis", or pastes a
+  video URL/file and wants to understand how it is built. BUKAN untuk QC
+  video produksi sendiri (itu video-qa) dan bukan untuk membuat video.
+---
+
+# Video Analyzer
+
+Video masuk, laporan bedah keluar. Skill ini menggabungkan enam
+donor, disintesis berurutan dari breakdown ke pola ke pelaporan,
+lalu diperluas v3 untuk video panjang dan cross-check gerak:
+
+1. **video-scene-deconstructor** — bedah visual per adegan: 7 blok analisis
+   (environment, subject, camera, lighting, color grade, transition,
+   audio context) + prompt rekreasi AI per adegan.
+2. **Format berlapis A1** (dari proyek storyline creator /
+   story-analysis-core v1.1) — bedah isi per lapis: storyline, naskah,
+   dialog, voice/audio, art/visual; 1 file per video; setiap klaim
+   berlabel bukti; celah dinyatakan terbuka, tidak ditambal karangan.
+3. **video-breakdown** (naticorrea-03, MIT) — lapisan BREAKDOWN:
+   peta frame→waktu dari `pts_time` ffmpeg (`times.txt`) dan metrik
+   ritme potongan terhitung (`pacing.txt`: jumlah cut, cut pertama,
+   jeda rata-rata, flag slow-open/static/very-fast). Spesifikasi:
+   `references/breakdown-pacing.md`.
+4. **video-analyze** (Mharis-code, MIT) — lapisan POLA & PELAPORAN:
+   taksonomi kategori hook + template madlib, mekanik CTA, intisari
+   format & sudut (angle), dan replication playbook sebagai penutup
+   laporan. Spesifikasi: `references/pola-hook-cta.md`.
+5. **youtube-video-analyzer** (dmazumdar186, lisensi belum jelas —
+   DISADUR v3 atas izin user 2026-12-02, metode ditulis ulang) —
+   lapisan VIDEO PANJANG: salinan analisis 360p, dedup frame dhash,
+   grid tiling bertlabel waktu, dry-run kalibrasi dua tingkat, dan
+   profil kreator untuk mode batch. Spesifikasi:
+   `references/video-panjang.md`.
+6. **claude-vision** (mikefutia, lisensi belum jelas — DISADUR v3
+   atas izin user 2026-12-02, metode ditulis ulang) — lapisan
+   CROSS-CHECK GERAK: Gemini menonton video/segmen secara native
+   untuk memeriksa klaim gerak & transisi dari analisis frame,
+   dengan pagar anti-karang dan aturan timestamp indikatif.
+   Protokol: `references/cross-check-gemini.md`.
+
+Yang ditambahkan skill ini di atas kedua donor: **pipeline presisi
+berbasis tool**. Timestamp, batas adegan, dan angka dasar datang dari
+output tool (deteksi adegan, ffprobe, ASR) — bukan dari tebakan model
+melihat frame. Model membaca frame dan transkrip yang sudah disejajarkan
+timestamp-nya, lalu menulis analisisnya.
+
+Prinsipnya satu kalimat: **klaim tanpa bukti yang bisa ditunjuk bukan
+analisis — itu karangan.**
+
+---
+
+## Aturan presisi (KERAS — tidak bisa ditawar)
+
+1. **Timestamp dari tool.** Batas adegan/shot diambil dari output deteksi
+   adegan (PySceneDetect atau ffmpeg scene-select) atau peta frame
+   ber-timestamp (pts_time). Dilarang mengarang timestamp dari kesan
+   menonton. Kalau hanya sampling interval yang tersedia, tulis
+   resolusinya apa adanya (mis. "sampling 10 detik — batas shot adalah
+   perkiraan dalam rentang itu").
+2. **Transkrip diverifikasi.** Utamakan caption resmi/manual dari sumber
+   (yt-dlp VTT). ASR (faster-whisper / whisper.cpp) adalah fallback dan
+   wajib dilabeli sebagai ASR. Spot-check ASR terhadap audio di minimal
+   3 titik (awal, tengah, akhir); catat salah dengar yang ditemukan.
+   Celah transkrip (rentang tanpa baris) dicatat eksplisit — jangan
+   diisi parafrase.
+3. **Label bukti di setiap klaim faktual.** Pakai sistem label di bawah.
+   Klaim tanpa label dianggap belum ditulis.
+4. **Jangan mengarang detail.** Yang tidak terlihat di frame = tidak
+   ditulis sebagai fakta. Yang tidak terdengar/tertulis di transkrip =
+   tidak dikutip sebagai ucapan. Frame tak terbaca → `[TIDAK TERBACA]`,
+   isi tidak ditebak. Nama tokoh hanya dari transkrip/teks di layar,
+   bukan dari tebakan wajah.
+5. **Angka dasar terukur, bukan kesan.** Jumlah kata, WPM, jumlah shot,
+   durasi per shot, rasio baris musik, hitungan kata kunci — semua
+   dihitung dari file hasil pipeline, dan sumber hitungannya disebut.
+6. **Keterbatasan diwarisi terbuka.** Setiap laporan membuka dengan
+   basis bukti + batasannya (resolusi sampling, sumber transkrip,
+   bagian yang tidak terjangkau). Pembaca harus tahu seberapa kuat
+   laporan ini sebelum membaca isinya.
+
+### Label bukti
+
+| Label | Arti |
+|---|---|
+| `[TERBUKTI-TRANSKRIP]` | Ada di teks transkrip; kutip dengan timestamp |
+| `[TERBUKTI-FRAME]` | Terlihat di frame hasil ekstraksi; kutip nomor frame/timestamp-nya |
+| `[TERBUKTI-TEKS-LAYAR]` | Teks terbaca di dalam frame (title card, caption bakar, OCR) |
+| `[TERBUKTI-AUDIO]` | Terdengar/terukur dari trek audio (musik, jeda, loudness) |
+| `[TERBUKTI-METADATA]` | Dari metadata tool (judul, durasi, resolusi, uploader) |
+| `[INFERENSI]` | Simpulan dari pola bukti — nyatakan pola pendukungnya |
+| `[BP]` | Berdasarkan pola (dipakai di mode katalog: isi video belum dibedah langsung) |
+| `[TIDAK TERBACA]` | Frame/bagian tak terbaca — isi TIDAK dikarang |
+
+---
+
+## Pipeline
+
+### Tahap 0 — Ingest & metadata
+
+- Input: URL (YouTube/TikTok/IG/X/apa pun yang didukung yt-dlp) atau
+  file lokal (.mp4/.mov/.webm/dll).
+- URL → unduh dengan `yt-dlp` sekalian subtitle-nya (manual dulu, baru
+  auto-caption). File lokal → pakai apa adanya.
+- `ffprobe`: durasi, resolusi, fps, codec, ada/tidaknya trek audio.
+  Catat sebagai `[TERBUKTI-METADATA]`.
+- Buat folder kerja per video: `frames/`, `frames/times.txt`,
+  `pacing.txt`, `transcript.txt`, `scenes.csv`, `meta.txt`,
+  `audio-metrics.txt`. (`times.txt` dan `pacing.txt` adalah keluaran
+  wajib lapisan breakdown — lihat Tahap 1.)
+
+### Tahap 1 — Deteksi adegan & sampling frame (berbasis tool)
+
+Urutan preferensi:
+
+1. **PySceneDetect** (content-aware) → daftar adegan dengan timecode
+   presisi + frame representatif per adegan.
+2. **ffmpeg scene-select** (`select='gt(scene,0.4)'`) → frame di setiap
+   perubahan adegan + `pts_time` tiap frame sebagai peta frame→waktu.
+3. **Fallback interval** untuk video statis/talking-head (deteksi adegan
+   hampir kosong): sampling berkala (default 5–10 detik) — dan labeli
+   resolusinya di laporan.
+
+- Kelompokkan frame menjadi **shot**: kelompok frame berurutan dengan
+  visual yang tidak berubah signifikan = 1 shot (pola shot list A1:
+  Semeru 29 shot/168 frame, Bank Gaib 65/232, Mermaids 51/147,
+  SOSOK TUA 34/318).
+- Montase sangat cepat (cut < 1 detik): kelompokkan sebagai satu
+  "montage sequence", deskripsikan polanya, jangan berpura-pura membaca
+  tiap frame.
+- Dedup frame nyaris identik (imagehash) untuk video panjang supaya
+  budget baca frame tidak habis di frame kembar.
+- Opsional: contact sheet bertlabel waktu untuk membaca banyak frame
+  sekaligus.
+- Cap wajar: ±80–120 frame per video; video > 30 menit boleh lebih,
+  tapi nyatakan cap-nya.
+
+### Peta waktu & pacing (WAJIB — lapisan breakdown)
+
+Dua keluaran ukur harus selalu dihasilkan di tahap ini; spesifikasi
+penuh di `references/breakdown-pacing.md`:
+
+- **`times.txt`** — peta frame→waktu dari `pts_time` ffmpeg: setiap
+  frame yang dibaca model bisa dirujuk sebagai "frame NNN @ MM:SS".
+  Tanpa peta ini, kutipan timestamp visual tidak sah.
+- **`pacing.txt`** — ritme potongan TERHITUNG dari daftar waktu cut:
+  jumlah cut, waktu cut pertama, jeda rata-rata + median, rentang
+  statis terpanjang + posisinya, CPM (cut per menit), dan flag
+  otomatis (`slow-open` bila 3 detik pertama tanpa perubahan visual;
+  `static/slow` bila jeda rata-rata > 4 dtk; `very-fast` bila
+  < 0,7 dtk; `single-shot` bila 0 cut). Catat ambang deteksi yang
+  dipakai (default scene 0.3–0.4).
+- Pacing adalah heuristik POTONGAN, bukan bacaan gerak di dalam
+  shot — jangan pernah menyajikannya sebagai analisis gerak.
+- Jendela analisis sebagian (mis. hanya menit 5–10) diperbolehkan:
+  potong dulu dengan ffmpeg (`-ss`/`-to`) lalu jalankan tahap ini
+  pada jendelanya, dan labeli rentangnya di laporan.
+
+### Video panjang (dedup, tiling, dry-run)
+
+Untuk video > ±30 menit atau batch besar, jalankan lapisan video
+panjang SEBELUM membaca frame — spesifikasi penuh di
+`references/video-panjang.md`:
+
+- Salinan kerja 360p untuk ekstraksi frame (sumber asli utuh).
+- **Dedup dhash:** buang frame berjarak Hamming < 6 dari frame
+  tersimpan sebelumnya; jumlah yang dibuang dicatat, rentang
+  waktunya tetap di `scenes.csv`.
+- **Grid tiling:** frame lolos dedup disusun ke grid bertlabel waktu
+  untuk pemetaan struktur; shot kunci tetap dibaca frame tunggal.
+- **Deep dry-run** sebelum analisis betulan: pipeline penuh tanpa
+  pembacaan model → angka frame/grid nyata + estimasi biaya
+  terkalibrasi; laporkan ke user bila biayanya material.
+
+### Tahap 2 — Transkrip
+
+1. Caption sumber (VTT dari yt-dlp) → bersihkan jadi segmen
+   bertimestamp `[MM:SS] baris`.
+2. Tidak ada caption → ASR lokal: **faster-whisper** (word-level
+   timestamps) atau **whisper.cpp** (on-device, tanpa API key).
+   Labeli sumbernya: manual / auto-caption / ASR + modelnya.
+3. Verifikasi: spot-check 3 titik terhadap audio; catat salah dengar;
+   catat celah (rentang waktu tanpa baris) dan baris non-ucapan
+   (mis. `[musik]`) — baris musik dihitung, bukan dibuang: rasionya
+   adalah data lapis audio.
+4. Hitung: total kata, kata per menit (WPM), jumlah baris, hitungan
+   kata/frasa kunci yang relevan (nama, maksim, sapaan penonton).
+
+### Tahap 3 — Metrik audio
+
+Dari trek audio dengan ffmpeg:
+
+- **Loudness** (ebur128/loudnorm analysis): integrated LUFS + true
+  peak — angka, bukan kesan "keras/pelan".
+- **Silencedetect**: peta jeda — jeda panjang adalah beat naratif
+  (di A1: celah 80 detik hanya musik = beat transformasi).
+- Dinamika kasar (astats): bedakan narasi datar vs dinamis bila perlu.
+
+Audio yang tidak bisa diukur (mis. hanya katalog, tanpa file) →
+lapis voice/audio berlabel `[BP]` atau dinyatakan gelap, seperti
+perlakuan batch analisis awal.
+
+### Tahap 3.5 — Cross-check video native (OPSIONAL — Gemini)
+
+Bila klaim gerak/transisi penting untuk recreate tetapi frame tidak
+memutuskannya (shot hero, montase sub-detik, transisi tak lazim),
+periksa silang dengan Gemini yang menonton video/segmen secara
+native. Protokol penuh + pagar anti-karang:
+`references/cross-check-gemini.md`. Aturan kerasnya: timestamp
+Gemini hanya indikatif dan tidak pernah mengalahkan timestamp tool;
+temuan cross-check berlabel `[INFERENSI]` kecuali dikuatkan bukti
+primer kita; ketidaksepakatan dicatat terbuka di Celah, dan bukti
+frame/tool yang menang. Kegagalan jalur Gemini tidak menggagalkan
+analisis — catat di Basis bukti dan lanjut.
+
+### Tahap 4 — Analisis berlapis
+
+Tulis per lapis, urutan tetap (a–g). Detail tiap lapis ada di bagian
+"Format laporan" di bawah.
+
+### Tahap 5 — Laporan
+
+- **1 file per video**: `analisis-<slug>.md`.
+- Struktur mengikuti format A1 (lihat bawah). Akhiri dengan Temuan
+  kunci (maks ±6), Celah & yang tidak bisa diputuskan, Daftar sumber.
+- Mode batch/akun: 1 file per akun berisi beberapa video boleh, tapi
+  lapis yang belum berbasis bedah isi wajib `[BP]` dan caveat-nya
+  ditulis di kepala file — jangan biarkan bedah katalog menyamar
+  sebagai bedah isi (pelajaran batch analisis awal: transkrip 0/13 = lapis
+  naskah/dialog/voice sebagian besar `[BP]`).
+- **Profil kreator:** bila ≥ 3 video dari kanal yang sama sudah
+  dianalisis, distilasi profil kreatornya (gaya hook, pacing khas,
+  gaya visual, CTA langganan) sebagai satu file per kanal, segarkan
+  tiap +5 video; analisis berikutnya mencatat yang mengikuti vs
+  menyimpang dari profil. Detail: `references/video-panjang.md`.
+
+---
+
+## Format laporan
+
+```markdown
+# Analisis — <judul video> (<kanal/sumber>)
+
+- **Video:** <judul> — <kanal> (<jumlah subscribers bila diketahui>)
+- **Sumber:** <URL / path file> — durasi <mm:ss> (<detik> dtk)
+  [TERBUKTI-METADATA]
+- **Tanggal analisis:** <tanggal>
+- **Sifat:** MURNI ANALISA (kecuali user minta lain)
+
+## Basis bukti & cara baca
+- Transkrip: <sumber: manual/auto/ASR + model> — cakupan <rentang>,
+  celah: <rentang tanpa baris>
+- Frame: <metode deteksi> — <N frame → M shot>, resolusi sampling <…>
+- Cross-check native: <segmen yang diperiksa / tidak dijalankan —
+  alasan>; hasil: <N klaim gerak diperiksa, M sepakat, K berbeda —
+  dirinci di Celah>
+- Label bukti yang dipakai: <daftar>
+- Batasan: <apa yang tidak terjangkau>
+
+## Angka dasar (terukur)
+- Kata: <N> — <WPM> WPM [sumber hitung]
+- Shot: <M> — durasi shot rata-rata/terpanjang <…>
+- Pacing: <N> cut — <CPM> cut/menit; jeda rata-rata <…> dtk /
+  median <…> dtk; cut pertama <…>; rentang statis terpanjang
+  <…> dtk @ <posisi>; flag: <slow-open/static/very-fast/single-shot/
+  tidak ada> [dari pacing.txt, ambang scene <…>]
+- Baris caption: <N>; baris musik murni: <N> (<persen>%)
+- Kata kunci dominan: <kata> <N>×
+- Loudness: <LUFS> / TP <dB> (bila terukur)
+
+## Intisari format & sudut
+- Kategori format: <edukasi/tutorial/listicle/cerita/komentar/
+  review/how-to/campuran> — flavor eksekusinya: <satu kalimat>
+- Kenapa format ini bekerja: <alasan struktural/psikologisnya>
+  [INFERENSI dari pola bukti di lapis-lapis bawah]
+- Topik: <subjek, bahasa polos> — Angle: <reframe-nya>
+- Keyakinan umum yang ditantang: <…> vs realitas tandingannya: <…>
+  (atau "angle datar / tanpa reframe" sebagai temuan)
+
+## (1) STORYLINE — alur, struktur babak, titik balik, cliffhanger
+## (2) NASKAH — pembuka/hook, penempatan premis, eskalasi, penutup
+## (3) DIALOG — register, diksi, pola kalimat, maksim/kutipan menempel
+## (4) VOICE / AUDIO — suara, tempo, musik, jeda
+## (5) ART / VISUAL — gaya, palet, teks di layar, sintesis style
+## (6) BEDAH VISUAL PER ADEGAN — shot list + blok deconstructor
+## (7) HOOK, POLA & CTA — kategori hook, madlib, pattern interrupt, mekanik CTA
+## (8) PROMPT REKREASI per adegan
+## Replication playbook — 3–5 gerakan yang bisa ditiru dari video ini
+## Celah & yang tidak bisa diputuskan
+## Temuan kunci (ringkasan)
+## Daftar sumber
+```
+
+### Isi tiap lapis
+
+**(1) Storyline.** Peta babak dengan rentang waktu per babak; titik
+balik (bisa lebih dari satu — sebutkan jamnya); cliffhanger: ada/tidak,
+buktinya; pola berulang (mis. "setiap solusi melahirkan masalah
+berikutnya"); dan sub-bagian eksplisit **"Yang tidak ada di storyline"**
+— absensi yang terbukti (0× sapaan penonton, tanpa subplot, dst.) sama
+berharganya dengan temuan positif.
+
+**(2) Naskah.** Hook: kutip kalimat pertama persis + timestamp; kapan
+premis ditanam dan dalam bentuk apa (pernyataan/pertanyaan tokoh/
+kontras visual); eskalasi: gelombang rintangan dan kenaikannya;
+penutup: bagaimana ditutup (tuntas/menggantung/etimologi/CTA).
+Title card dan teks pembuka dicatat posisinya terhadap hook
+(sebelum/sesudah).
+
+**(3) Dialog.** Register (formal/santai/campur kode — buktikan dengan
+kutipan), diksi khas (kosakata domain yang berulang, dihitung),
+pola kalimat khas pencerita, maksim/kutipan yang menempel —
+**maksim wajib diverifikasi dua arah**: dikutip dari transkrip DAN
+dihitung kemunculannya (pelajaran Bank Gaib: maksim "0 hit" adalah
+temuan, bukan kegagalan).
+
+**(4) Voice / audio.** Dari Tahap 3 + transkrip: tempo (WPM), karakter
+suara (dari yang terdengar — jangan mengarang identitas penutur),
+musik: porsi baris musik, posisi jeda musik panjang dan beat apa yang
+diiringinya, SFX yang teridentifikasi, sinkronisasi audio-visual
+(beat drop = cut, dst.).
+
+**(5) Art / visual (sintesis).** Gaya gambar keseluruhan (medium,
+render style), palet dominan 3–4 warna, teks di layar (subtitle bakar,
+logo, watermark, title card — posisi & konsistensi), konsistensi gaya
+antar-shot. Ini lapis sintesis; bedah per-shot-nya ada di lapis (6).
+
+**(6) Bedah visual per adegan.** Shot list bernomor mengikuti Tahap 1.
+Per shot: rentang waktu + rentang frame + judul singkat, lalu blok
+deconstructor yang dipadatkan:
+
+- **Visual** — environment & setting; subjek & performa (penampilan,
+  posisi frame, gerak); palet shot ini
+- **Kamera** — shot type, angle, movement + speed, lens character, DOF
+- **Lighting & grade** — sumber, arah, kualitas; temperatur, saturasi,
+  gaya grade, kontras
+- **Transisi** — cara masuk/keluar shot, catatan pacing
+- **Teks di layar** — subtitle/teks yang terbaca di frame shot ini
+
+Untuk video panjang, shot minor boleh diringkas 2–3 baris; shot kunci
+(hook, titik balik, klimaks, penutup) wajib blok penuh. Jangan
+mengarang detail yang tidak terbaca di frame — `[TIDAK TERBACA]`.
+
+**(7) Hook, pola & CTA.** Taksonomi dan template lengkap:
+`references/pola-hook-cta.md`. Ringkasnya:
+- **Tiga lapis hook, selalu dipisah:** lisan (kata persis 0–5 detik,
+  wajib transkrip — tanpa transkrip tulis "tidak tersedia"), visual
+  (frame pertama/0–3 detik), teks (caption bakar pertama). Lalu nilai
+  **keselarasannya**: saling menguatkan, melengkapi, atau
+  bertabrakan `[INFERENSI + bukti pendukung]`.
+- **Kategori hook** dari taksonomi tetap: Authority / Question /
+  Pattern Interrupt / Shock / Promise / Story Open / Curiosity Gap
+  (boleh utama + pendamping).
+- **Template madlib:** abstraksikan hook jadi rangka kalimat
+  berlubang yang bisa dipakai ulang untuk topik lain di niche yang
+  sama — kalau hanya cocok untuk video itu sendiri, itu kutipan,
+  bukan template.
+- **Pattern interrupt:** inventaris patahan visual/audio/struktural
+  yang disengaja, bertimestamp; frekuensinya per menit dipasangkan
+  dengan pacing terukur dari Tahap 1.
+- **CTA:** isi ajakan persis, penempatan (timestamp + awal/tengah/
+  akhir — periksa juga rentang tengah, bukan hanya penutup),
+  mekanik engagement (comment bait / link in bio / DM trigger /
+  follow hook / share bait / lead magnet / reciprocal offer),
+  lead magnet bila ada, dan kekuatan ajakannya (pasif/tegas/keras).
+- Untuk video naratif tanpa CTA (mis. dongeng tuntas), tulis
+  ketiadaannya sebagai temuan `[TERBUKTI-TRANSKRIP]`, bukan sebagai
+  kekurangan. Berlaku sama untuk hook: kategori yang tidak ada
+  buktinya tidak dipaksakan.
+
+**(8) Prompt rekreasi per adegan.** Satu prompt padat siap-tempel per
+adegan kunci (atau per adegan, bila video pendek), format donor
+deconstructor:
+
+```
+[Shot type + camera angle], [subject + pose/action], [environment],
+[lighting], [camera movement + speed], [color grade + mood],
+[lens/DOF]. [Duration]s.
+```
+
+Sesuaikan dengan platform target bila disebut user (Seedance: sintaks
+kamera native, < 250 kata, gerakan dulu; Kling: paragraf padat +
+"cinematic"/"8K" + aspect ratio; Veo: bahasa natural, busur temporal).
+
+**Replication playbook (penutup laporan).** 3–5 gerakan paling bisa
+ditindaklanjuti dari video INI untuk konten kita — spesifik dan
+konkret, bukan nasihat generik ("pakai hook authority dengan grid
+6 contoh sukses sebagai visual — klaim jadi kredibel sebelum satu
+kata terucap", bukan "buatlah hook yang menarik"). Setiap butir
+menunjuk bukti lapisnya (madlib dari lapis (7), target pacing dari
+Angka dasar, beat struktural dari lapis (1)/(2)). Playbook adalah
+jembatan ke produksi: konsumennya skill penulisan naskah dan
+pipeline recreate, jadi tulis sebagai instruksi yang bisa
+dieksekusi, bukan kesan.
+
+---
+
+## Workflow ringkas
+
+1. Ingest + ffprobe (Tahap 0) — berhenti dan laporkan bila video tidak
+   bisa didapat; jangan analisis dari thumbnail/judul saja sambil
+   mengaku bedah isi.
+2. Deteksi adegan + frame (Tahap 1) dan transkrip (Tahap 2) — dua
+   jalur ini sejajar; sejajarkan lewat timestamp.
+3. Metrik audio (Tahap 3); cross-check gerak Gemini (Tahap 3.5)
+   hanya bila ada klaim gerak yang tidak diputuskan frame.
+4. Baca frame + transkrip bersamaan per shot; tulis lapis (1)–(8).
+5. Tutup dengan temuan kunci, celah, daftar sumber. Verifikasi file
+   tertulis di disk (ukuran/jumlah kata) sebelum mengklaim selesai.
+
+## Hubungan dengan skill lain
+
+- **video-scene-deconstructor** — donor lapis (6) + (8); skill ini
+  mewarisi blok analisisnya dan menambahkan pipeline tool + lapis isi.
+- **video-breakdown** (naticorrea-03, MIT) — donor lapisan breakdown
+  v2: `times.txt` + `pacing.txt` di Tahap 0–1 dan Angka dasar;
+  metodenya ditulis ulang di `references/breakdown-pacing.md`.
+- **video-analyze** (Mharis-code, MIT) — donor lapisan pola &
+  pelaporan v2: taksonomi hook/CTA + madlib di lapis (7), Intisari
+  format & sudut, dan Replication playbook; kerangkanya ditulis
+  ulang di `references/pola-hook-cta.md`.
+- **youtube-video-analyzer** (dmazumdar186; lisensi belum jelas,
+  disadur atas izin user) — donor lapisan video panjang v3: dedup
+  dhash, grid tiling, dry-run kalibrasi, profil kreator; ditulis
+  ulang di `references/video-panjang.md`.
+- **claude-vision** (mikefutia; lisensi belum jelas, disadur atas
+  izin user) — donor lapisan cross-check gerak v3: Gemini native
+  sebagai pemeriksa silang klaim gerak/transisi; protokolnya di
+  `references/cross-check-gemini.md`.
+- **video-qa** — QC video produksi SENDIRI; jangan tertukar: analyzer
+  membedah video acuan/orang, QA menilai klip kita sebelum rilis.
+- **transcribe-recordings** — mesin transkrip chunked untuk rekaman
+  panjang; pakai bila Tahap 2 butuh resume per potongan.
+- **story-and-shots / pembentuk-naskah (script-forge)** — konsumen
+  hasil analisis: temuan storyline/naskah/dialog dari sini adalah
+  bahan baku golden rules dan penulisan naskah baru.
+- **review_kontinuitas** — pelengkap saat frame hasil generate perlu
+  dicek terhadap acuan yang sudah dibedah di sini.
+- Kandidat open-source yang masih antre untuk sintesis berikutnya
+  (cross-check Gemini-native, dedup/tiling lanjutan): lihat
+  `references/kandidat-sintesis.md`.
