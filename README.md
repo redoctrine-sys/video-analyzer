@@ -37,6 +37,12 @@ for one's own productions.
 
 ## Version history
 
+- **3.0.1** (2026-12-02) — release hygiene: the "Hubungan dengan skill
+  lain" section now names the sibling analyzers (script-analyzer,
+  audio-analyzer); a mandatory user-permission step precedes any Gemini
+  upload (Tahap 3.5 and the cross-check protocol); the Tahap 1 shot-count
+  examples are marked as internal-corpus illustrations; a local machine
+  path was removed from `kandidat-sintesis.md`. No rule changes.
 - **3.0.0** (2026-12-02) — long-video layer and Gemini motion cross-check
   adapted (methods rewritten, no code copied) from two gray-license donors
   with the user's permission; donors now 6 sources.

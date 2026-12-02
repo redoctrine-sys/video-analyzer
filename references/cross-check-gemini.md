@@ -30,6 +30,10 @@ sumber utama, dan tidak pernah menggantikan pipeline tool.
 
 ## Cara menjalankan
 
+- **Izin user dulu (WAJIB):** video/segmen akan diunggah ke layanan
+  eksternal (Gemini). Minta persetujuan user secara eksplisit untuk
+  berkas itu sebelum unggah pertama; tanpa izin, protokol ini tidak
+  dijalankan dan ketidakhadirannya dicatat di Basis bukti laporan.
 - Kirim video utuh bila pendek (< ±20 menit) atau segmen yang
   dipersengketakan saja (potong dengan ffmpeg dari sumber asli)
   bila panjang. Jalur rumah: Gemini dengan akun Google AI Pro user

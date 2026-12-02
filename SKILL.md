@@ -142,7 +142,9 @@ Urutan preferensi:
 - Kelompokkan frame menjadi **shot**: kelompok frame berurutan dengan
   visual yang tidak berubah signifikan = 1 shot (pola shot list A1:
   Semeru 29 shot/168 frame, Bank Gaib 65/232, Mermaids 51/147,
-  SOSOK TUA 34/318).
+  SOSOK TUA 34/318 — contoh angka dari korpus analisis internal
+  pemilik skill; berkas korpusnya tidak diterbitkan di repo ini dan
+  angka ini hanya ilustrasi pola pengelompokan, bukan acuan target).
 - Montase sangat cepat (cut < 1 detik): kelompokkan sebagai satu
   "montage sequence", deskripsikan polanya, jangan berpura-pura membaca
   tiap frame.
@@ -219,6 +221,12 @@ lapis voice/audio berlabel `[BP]` atau dinyatakan gelap, seperti
 perlakuan batch analisis awal.
 
 ### Tahap 3.5 — Cross-check video native (OPSIONAL — Gemini)
+
+**Langkah wajib sebelum jalur ini dipakai: izin user.** Mengunggah
+video/segmen ke Gemini berarti mengirim berkas ke layanan eksternal.
+Minta persetujuan user secara eksplisit untuk berkas itu sebelum
+unggah pertama; tanpa izin, lewati tahap ini dan catat di Basis
+bukti bahwa cross-check tidak dijalankan karena izin.
 
 Bila klaim gerak/transisi penting untuk recreate tetapi frame tidak
 memutuskannya (shot hero, montase sub-detik, transisi tak lazim),
@@ -445,6 +453,15 @@ dieksekusi, bukan kesan.
   izin user) — donor lapisan cross-check gerak v3: Gemini native
   sebagai pemeriksa silang klaim gerak/transisi; protokolnya di
   `references/cross-check-gemini.md`.
+- **script-analyzer** — padanan teks dari keluarga analyzer yang
+  sama: membedah naskah/transkrip video (bukan videonya). Transkrip
+  bertimestamp hasil Tahap 2 skill ini adalah masukan sahnya, dan
+  klasifikasi sumbunya memakai alat ukur script-forge.
+- **audio-analyzer** — pendalaman lapis suara dari keluarga yang
+  sama: membedah VO, BGM, dan SFX video dengan angka ukur audio
+  (loudness, peta hening, tempo bicara) dan resep rekreasi per lapis.
+  Lapis voice/audio skill ini adalah ringkasan; angka putusannya ada
+  di audio-analyzer.
 - **video-qa** — QC video produksi SENDIRI; jangan tertukar: analyzer
   membedah video acuan/orang, QA menilai klip kita sebelum rilis.
 - **transcribe-recordings** — mesin transkrip chunked untuk rekaman

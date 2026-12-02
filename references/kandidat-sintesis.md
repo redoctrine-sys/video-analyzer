@@ -15,7 +15,7 @@ teks bacaan, bukan kode untuk dijalankan.
 
 | Donor | Sumber | Yang diserap |
 |---|---|---|
-| video-scene-deconstructor | Skill lokal `workspace/custom-skills/video-scene-deconstructor/` (dari tmh7387) | 7 blok bedah visual per adegan + format prompt rekreasi per platform |
+| video-scene-deconstructor | Skill lokal pemilik (dari tmh7387; foldernya tidak diterbitkan di repo ini) | 7 blok bedah visual per adegan + format prompt rekreasi per platform |
 | Format berlapis A1 / story-analysis-core v1.1 | Proyek storyline creator (skill asli hanya di Project Claude); direkonstruksi dari kumpulan file analisis internal (bedah-mendalam-*.md, shot-list-*.md) | Lapis storyline · naskah · dialog · voice/audio · art/visual; label bukti `[TERBUKTI-*]`/`[INFERENSI]`/`[TIDAK TERBACA]`/`[BP]`; 1 file per video; bagian "Celah & yang tidak bisa diputuskan" |
 | video-breakdown (naticorrea-03, MIT) | https://github.com/naticorrea-03/claude-code-skills | **DISERAP v2 (2026-12-02):** lapisan breakdown — peta frame→waktu `times.txt` (pts_time) + metrik pacing terhitung `pacing.txt` (jumlah cut, cut pertama, jeda rata-rata/median, flag slow-open/static/very-fast/single-shot). Metode ditulis ulang di `references/breakdown-pacing.md`; tidak ada kode disalin |
 | video-analyze (Mharis-code, MIT) | https://github.com/Mharis-code/videoanalyzer | **DISERAP v2 (2026-12-02):** lapisan pola & pelaporan — taksonomi kategori hook + template madlib, mekanik & kekuatan CTA, pattern interrupt, intisari format & sudut (angle), replication playbook. Kerangka ditulis ulang di `references/pola-hook-cta.md`; tidak ada teks/kode disalin |
