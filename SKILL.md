@@ -130,8 +130,10 @@ analisis — itu karangan.**
   <folder-kerja>` menghasilkan `meta.txt`, `scenes.csv`, `pacing.txt`,
   `frames/` + `times.txt`, dan `grids/` dalam satu jalan — dipanen dari
   pipeline ukur produksi Fern yang terbukti (ambang adegan 0,35, dedup
-  dhash Hamming <6, grid 4×4 bertlabel waktu). Butuh ffmpeg/ffprobe +
-  Pillow/imagehash. Bukti jalan pertama (2026-12-02): video referensi
+  dhash Hamming <6, grid 4×4 bertlabel waktu). **Prasyarat keras:** ffmpeg/ffprobe di PATH + Python 3 dengan
+  `Pillow` dan `imagehash` terpasang (`pip install Pillow imagehash`);
+  skrip memeriksanya di awal dan berhenti dengan pesan jelas bila ada
+  yang kurang. Bukti jalan pertama (2026-12-02): video referensi
   Fern "How a Pilot Hijacked a Plane" (716 dtk) → 75 cut, 75 frame
   sesudah dedup, 5 grid; dua kali jalan menghasilkan berkas teks yang
   identik. Pengukuran audio pendampingnya ada di skill audio-analyzer

@@ -6,10 +6,11 @@ bahan masuk adalah berkas video LOKAL. Semua timestamp berasal dari tool (ffprob
 
 Pakai: python3 -I ukur_video.py <video> --out <folder-kerja> [--threshold 0.35] [--max-frames 130]
 Menghasilkan di <folder-kerja>: meta.txt · scenes.csv · pacing.txt · frames/frame_XXXX.jpg + frames/times.txt · grids/grid_XX.jpg
-Butuh: ffmpeg/ffprobe di PATH; Pillow + imagehash (dedup dhash) — di VM ini tersedia di venv analyzer.
+Butuh: ffmpeg/ffprobe di PATH; Python 3 dengan Pillow + imagehash (pip install Pillow imagehash).
+Skrip memeriksa semua prasyarat itu di AWAL dan berhenti dengan pesan jelas bila ada yang kurang.
 Keluaran teks (meta/pacing/scenes/times) deterministik: dua kali jalan pada berkas yang sama menghasilkan berkas yang sama.
 """
-import argparse, json, math, os, re, statistics, subprocess, sys
+import argparse, json, math, os, re, shutil, statistics, subprocess, sys
 
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -23,6 +24,15 @@ def main():
     video = os.path.abspath(a.video)
     if not os.path.exists(video):
         print("GAGAL: berkas video tidak ditemukan:", video, file=sys.stderr); sys.exit(2)
+    # ---------- prasyarat (gagal awal, sebelum kerja apa pun) ----------
+    for tool in ("ffmpeg", "ffprobe"):
+        if not shutil.which(tool):
+            print(f"GAGAL: {tool} tidak ditemukan di PATH — pasang ffmpeg dulu.", file=sys.stderr); sys.exit(2)
+    try:
+        import imagehash  # noqa: F401
+        from PIL import Image  # noqa: F401
+    except ImportError as e:
+        print("GAGAL: butuh Pillow + imagehash (pip install Pillow imagehash):", e, file=sys.stderr); sys.exit(2)
     WORK = a.out; FRAMES = os.path.join(WORK, "frames"); GRIDS = os.path.join(WORK, "grids")
     os.makedirs(FRAMES, exist_ok=True); os.makedirs(GRIDS, exist_ok=True)
     TH = a.threshold
