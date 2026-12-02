@@ -37,6 +37,7 @@ for one's own productions.
 
 ## Version history
 
+- **3.1.0** (2026-12-02) — the skill ships its measurement engine: `scripts/ukur_video.py` (scene detection, the fixed `pacing.txt` format, dhash frame dedup, labelled contact grids), harvested from the proven Fern production measurement pipeline. First recorded run: the Fern reference video "How a Pilot Hijacked a Plane" (716 s) → 75 cuts, 75 frames after dedup, 5 grids; two consecutive runs produce identical text outputs.
 - **3.0.1** (2026-12-02) — release hygiene: the "Hubungan dengan skill
   lain" section now names the sibling analyzers (script-analyzer,
   audio-analyzer); a mandatory user-permission step precedes any Gemini
