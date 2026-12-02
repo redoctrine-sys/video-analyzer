@@ -1,6 +1,7 @@
-# Visual Dalam — definisi metrik & ambang (Lapis V1 + V2)
+# Visual Dalam — definisi metrik & ambang (Lapis V1 + V2 + V3 + K)
 
-Acuan angka untuk `scripts/ukur_visual.py`. Semua ambang di berkas ini
+Acuan angka untuk `scripts/ukur_visual.py`, `scripts/ukur_objek_latar.py`,
+dan `scripts/keputusan_sumber.py`. Semua ambang di berkas ini
 berstatus **[T]** — heuristik awal yang belum terkalibrasi terhadap
 penilaian manusia; kalibrasi terjadi lewat uji penerimaan per paket
 (catat hasilnya di berkas `uji-<paket>.md` folder riset). Bila ambang
@@ -255,12 +256,13 @@ terbukti di paket berikutnya.
 
 ---
 
-# Lapis K — Keputusan Sumber (minimal, dari v1+v2)
+# Lapis K — Keputusan Sumber (penuh, dari v1+v2+V3)
 
 Peran (keputusan user 2026-12-02): analyzer yang menentukan cara
 memilih footage atau perlu create. Lapis K tidak mengukur apa pun —
 ia menurunkan **spesifikasi keputusan sumber per shot** dari keluaran
-V1+V2 (+ catatan protokol V4 bila diberikan): ciri terukur pola acuan
+V1+V2 (+ catatan protokol V4 bila diberikan, + `objek-latar.json`
+Lapis V3 bila ada di folder kerja yang sama): ciri terukur pola acuan
 → rekomendasi jalur → ambang kecocokan untuk calon footage → brief
 create bila jalur create. Konsumen: **footage-finder** (spesifikasi
 ini dasar vonis G-FOOTAGE; kandidat di luar ambang ditolak dengan
@@ -274,15 +276,31 @@ direvisi). Tabel aturan keputusan tetap berstatus kalibrasi
 berjalan — dikalibrasi dari produksi nyata pertama yang
 melewati G-FOOTAGE dengan spesifikasi ini.
 
+**Dua keadaan jalan (K-penuh, v3.8.0):** bila `objek-latar.json`
+(keluaran `ukur_objek_latar.py`) ada di folder visual.json acuan
+— atau disebut lewat `--objek-latar` — spesifikasi terbit sebagai
+**K-penuh**: `objek_wajib` + `latar` terisi dari data V3 (aturan
+penurunan di bawah). Tanpa berkas itu perilaku K-minimal berlaku
+persis: kedua bidang `null`, tidak dikarang, dan keadaan itu
+tertulis di `catatan[]` keluaran. `skala_shot` `null` di KEDUA
+keadaan (lihat "Bidang yang masih tertunda").
+
 ## CLI
 
 ```
 keputusan_sumber.py <visual.json acuan> --out <spesifikasi-sumber.json>
     [--shot <daftar-shot-produksi.csv>] [--protokol <catatan.json>]
+    [--objek-latar <objek-latar.json acuan>] [--teks-shot <teks-shot.json>]
     [--toleransi <berkas.json>] [--judul <label acuan>]
 keputusan_sumber.py --spec <spesifikasi.json> --cek <visual.json kandidat>
     --untuk <id shot> [--out <hasil-cek.json>]
+    [--objek-latar <objek-latar.json kandidat>] [--target shot|jangkar]
 ```
+
+`--objek-latar` menimpa pencarian bawaan (folder yang sama dengan
+visual.json yang bersangkutan — acuan pada mode buat, kandidat pada
+mode cek); berkas yang disebut eksplisit tetapi hilang/rusak =
+gagal di awal (kode keluar 2).
 
 - Tanpa `--shot` (**mode acuan**): satu entri per shot acuan itu
   sendiri (`shot_produksi` = `S<nn>`).
@@ -293,21 +311,78 @@ keputusan_sumber.py --spec <spesifikasi.json> --cek <visual.json kandidat>
   yang meminta gerak parametrik (kata animasi/bergerak/tumbuh/
   parametrik) menaikkan jalur `BUAT prosedural` → `ANIMATE kode`,
   tercatat di `aturan` sebagai `+niat-animasi`.
+- Stempel keluaran (perbaikan T9, 2026-12-03): entri + hasil cek
+  membawa dua bidang terpisah — `toleransi_status` (ratifikasi D3,
+  hanya angka toleransi) dan `aturan_status` (aturan rute =
+  kalibrasi berjalan [T], belum diratifikasi; rute adalah saran,
+  keputusan akhir di gerbang manusia). Stempel tunggal lama
+  ("status: baku kerja — diratifikasi user") yang terbaca
+  seolah seluruh spesifikasi diratifikasi sudah tidak dipakai;
+  judul tabel `.md` memakai varian satu barisnya.
 - Keluaran JSON + tabel baca `.md` di sampingnya (ringkasan untuk
   G-FOOTAGE). Format entri mengikuti contoh rencana penerapan §7b,
-  diperluas: `shot_produksi, pola_acuan, ciri_spesifikasi{},
-  jalur_rekomendasi, alasan, aturan, toleransi{}, brief_create,
-  status`. `ciri_spesifikasi` memuat transisi masuk, palet target
+  diperluas: `shot_produksi, pola_acuan, klaim_narasi,
+  ciri_spesifikasi{}, jalur_rekomendasi, alasan, aturan,
+  toleransi{}, brief_create, toleransi_status, aturan_status`.
+  `klaim_narasi` opsional — `null` bawaan, terisi dari berkas
+  `--teks-shot` (lihat sub-bab "Klaim narasi" di bawah). `ciri_spesifikasi` memuat transisi masuk, palet target
   (3 hex teratas + porsi), sat/cerah rata-rata, kelas komposisi +
   sumbernya, skor komposisi + lantai minimumnya, kelas cahaya
   (`kontras_<rendah|sedang|tinggi>_<kelembutan>` dari ambang V2),
   suhu warna, tekstur mentah, penanda diagram, kelas frame protokol,
-  durasi/rentang. **`skala_shot`, `objek_wajib`, `latar` selalu
-  `null` di K-minimal** — menunggu V3 (K-penuh); tidak dikarang.
+  durasi/rentang. **`objek_wajib` + `latar` terisi pada K-penuh**
+  (aturan penurunan di sub-bab berikutnya); **`skala_shot` selalu
+  `null`** — satu-satunya bidang yang tertunda (lihat "Bidang yang
+  masih tertunda").
 - Gagal di awal (pola skrip analyzer): visual.json hilang/bukan
   keluaran ukur_visual/seksi `v1` atau `v2` belum ada, CSV tanpa
   `id`, `pola_acuan` bukan nomor/di luar daftar, kelas komposisi
-  protokol di luar kosakata v2 → pesan jelas, kode keluar 2.
+  protokol di luar kosakata v2, `objek-latar.json` yang disebut
+  eksplisit hilang atau tidak berbentuk keluaran
+  `ukur_objek_latar.py` → pesan jelas, kode keluar 2.
+
+## Bidang K-penuh — penurunan objek wajib & latar (dari V3)
+
+**`objek_wajib`** diturunkan utuh dari inventaris objek shot acuan
+di `objek-latar.json`: `{sumber, daftar: [{label, jumlah,
+porsi_layar}], catatan}`. Semua label yang lolos ambang deteksi
+DINO pada frame jatah shot itu menjadi objek wajib — tidak ada
+penyaringan tambahan di lapis ini. Makna bidangnya persis makna
+agregat V3: `jumlah` = cacah maksimum serentak dalam satu frame;
+`porsi_layar` = jumlah luas **kotak** deteksi (bukan masker),
+**kotak bertumpang tindih dihitung ganda sehingga porsi bisa
+> 1** — caveat ini tertulis di bidang `catatan` setiap entri.
+Inventaris konten render/UI mengandung derau yang dikenal (satu
+kotak multi-label, deteksi semu sepenuh frame — uji V3), jadi
+daftar ini dibaca sebagai sinyal keberadaan + dominasi kasar;
+gerbang manusia G-FOOTAGE boleh membuang label derau dari daftar
+per produksi, tercatat, bukan diam-diam. Shot yang punya entri V3
+tetapi inventarisnya kosong menerima `daftar: []` (terukur: tak
+ada objek lolos ambang), bukan `null`.
+
+**`latar`** = `{jenis, jenis_skor, places365_teratas,
+tidak_berlaku, kedalaman, sumber}`. `jenis` = label Places365
+teratas shot itu; pada shot berpenanda diagram `jenis` `null` dan
+`tidak_berlaku: "diagram"` (aturan V3 — label adegan grafis tidak
+disimpan). **`kedalaman` adalah struktur DESKRIPTIF, bukan
+gerbang:** isinya `rerata_rentang`, `rerata_std_ternormalisasi`,
+`std_mentah_pita` ({min, maks, rerata} std mentah frame contoh —
+dihitung dari seksi frame `objek-latar.json` yang sama), `datar`,
+`lapis_jelas`, dan teks `status` yang menyatakan batasnya: pita
+std mentah bersifat sementara dan **berlabel utang kalibrasi**
+(skala mentah = keluaran model per frame, ambang mentahnya belum
+dibakukan), dan **indikator `datar` TIDAK BOLEH menjadi gerbang
+lolos/gagal** — bukti uji V3: hanya 1/15 frame grafis rinci
+Tambora terbaca datar karena Depth Anything menggambar relief
+semu pada grafis. Mode cek TIDAK menilai kedalaman sama sekali.
+
+**Bidang yang masih tertunda — `skala_shot`:** satu-satunya
+bidang K-penuh yang belum terisi. Pengisinya adalah kandidat
+model skala shot (aslakey/shot_scale) yang antre di paket V5-d;
+jalur alternatif framing wajah (V2/YuNet) tidak tersedia di
+lintasan ukur ini. Sampai salah satunya lulus uji banding,
+`skala_shot` tetap `null` — tidak diisi dari kesan, tidak
+diturunkan dari bidang lain.
 
 ## Catatan protokol (masukan `--protokol`)
 
@@ -323,6 +398,26 @@ menghidupkannya; `kelas_frame` menggerakkan aturan A0;
 berkas protokol, lapis berjalan dari angka mentah — dengan salah
 kenal penanda/label yang sudah dikenal (uji V2/V4), dan itu
 tertulis di `catatan[]` keluaran.
+
+## Klaim narasi (masukan `--teks-shot`, opsional)
+
+Setiap entri spesifikasi membawa bidang `klaim_narasi`: kalimat
+narasi yang dilayani shot itu. Bawaan `null`; terisi bila pemanggil
+menyerahkan berkas teks shot JSON —
+`{"sumber": ..., "shot": {"<kunci>": {"klaim_narasi": "..."}}}`,
+nilai boleh string langsung; kunci = id shot produksi (mode
+produksi) atau nomor shot acuan / id `S<nn>` (mode acuan). Berkas
+disebut tetapi hilang/rusak/klaim kosong = gagal di awal.
+
+Klaim ini **teks manusia, bukan hasil ukur**, dan lapis ini TIDAK
+menilai kecocokannya dengan isi gambar: relevansi narasi↔shot
+belum dinilai mesin (temuan T3, review Sonnet 2026-12-03 — pada
+produksi Tambora analyzer menangkap drift nada secara penuh
+tetapi temuan "klip tidak relevan" lolos total). Bidang ini ada
+supaya rantai berikutnya punya klaimnya di berkas yang sama:
+footage-finder memasangkannya dengan `bukti_visual` di gerbang
+relevansi G-FOOTAGE — gerbang MANUSIA yang menandatangani bahwa
+gambar terpilih benar-benar membuktikan klaim shot itu.
 
 ## Tabel aturan keputusan (urutan = prioritas; pertama yang cocok menang)
 
@@ -340,7 +435,7 @@ tertulis di `catatan[]` keluaran.
 | A4-kartu-datar | blok datar ≥ 60%, entropi < 3,0, kepadatan tepi < 0,02 | **BUAT prosedural** (kartu/grafik datar, penanda luput) |
 | A5-arsip | kepadatan tepi ≥ 0,05 (fotografis) dan durasi ≥ 20 dtk | **ARSIP-STILL** |
 | A5-cari | kepadatan tepi ≥ 0,05 | **CARI** |
-| A6-bawaan | tidak ada ciri di atas yang menonjol | **CARI** (kegagalan pencarian diputuskan G-FOOTAGE, bukan di sini) |
+| A6-belum-putus | tidak ada ciri di atas yang menonjol | **BELUM-PUTUS** — rute tidak diputuskan di lapis ini; wajib catatan protokol V4 atas shot ini, manusia memutuskan di G-FOOTAGE (perbaikan T4, 2026-12-03: A6 lama jatuh ke CARI dengan akurasi 1/10 di produksi — "tidak tahu" tidak lagi diterjemahkan menjadi CARI) |
 
 Setiap entri membawa `alasan` satu baris yang menyebut angka ciri
 pemicunya + `aturan` (id tabel ini) — keputusan tanpa ciri yang
@@ -379,16 +474,93 @@ dengan lintasan ukur yang sama: still dibungkus jadi video pendek
 lalu `ukur_visual.py`), `komposisi_harus` = `sama_atau_setara`,
 `skor_komposisi_min_delta` 15.
 
+**Lantai absolut [T] (perbaikan T5, 2026-12-03):**
+`sat_lantai_absolut` 2,0 dan `cerah_lantai_absolut` 5,0 (satuan
+signalstats 0-255). Ambang sat/cerah yang berlaku =
+**maks(pita relatif, lantai)**. Dasar: pita ±20% relatif
+menyempit sampai di bawah ±1 satuan pada bahan desaturasi
+(44/76 shot Fern bersaturasi < 5; 18/56 entri Tambora), sementara
+deviasi sampling yang teramati saja (still satu frame melawan
+rerata shot-nya sendiri, uji K-penuh) = 1,0 satuan — gerbang lama
+menolak kandidat oleh derau sampling. Lantai sat 2,0 = 2× deviasi
+itu dan persis = pita relatif pada sat 10, jadi ia hanya
+melebarkan pita di wilayah desaturasi; lantai cerah 5,0
+konstruksi analog (= pita relatif pada cerah 25). Keduanya [T],
+bahan kalibrasi produksi berikutnya.
+
 Kesetaraan kelas komposisi untuk cek (definisi `sama_atau_setara`
 pada toleransi baku kerja di atas): sama persis = setara;
 `symmetric` ↔ `center` setara; `horizontal_layers` ↔ `campuran`
 setara; target `campuran` menerima kelas apa pun.
 
 Mode `--cek` menilai kandidat terhadap satu entri spesifikasi:
-empat pemeriksaan (jarak palet, sat, cerah, kelas komposisi) →
-vonis `LOLOS`/`GAGAL` + daftar `alasan_gagal` yang menunjuk ciri
-melesetnya. Untuk entri berjalur create, vonisnya `TIDAK BERLAKU`
-— tidak ada kandidat untuk dicek; yang berlaku `brief_create`-nya.
+tiga pemeriksaan gerbang (jarak palet, sat, cerah — sat/cerah
+dengan lantai absolut di atas) + kelas komposisi sebagai
+**peringatan** → vonis `LOLOS`/`GAGAL` + daftar `alasan_gagal`
+yang menunjuk ciri melesetnya. Untuk entri berjalur create,
+vonisnya `TIDAK BERLAKU` — tidak ada kandidat untuk dicek; yang
+berlaku `brief_create`-nya. Untuk entri **BELUM-PUTUS** vonisnya
+juga `TIDAK BERLAKU`: rute belum diputuskan, kandidat tidak
+dinilai sebelum catatan protokol V4 + keputusan manusia.
+
+**Kesamaan kedalaman contoh (perbaikan T5, 2026-12-03).**
+Kandidat dan acuan WAJIB terukur pada kedalaman contoh yang
+sama (`visual_dalam.kedalaman` kandidat vs `kedalaman_acuan`
+yang tercatat di spesifikasi). Berbeda = cek **DITOLAK** sebelum
+ciri apa pun dinilai (hasil tertulis ber-vonis `DITOLAK`, kode
+keluar 2, pesan menyebut kedua kedalaman + perintah ukur ulang):
+angka dari kedalaman berbeda tidak terbandingkan — rerata dan
+label bergeser mengikuti jumlah frame contoh. Bila salah satu
+berkas tidak mencatat kedalamannya, pemeriksaan ini dilewati
+dan pencatatannya tertulis di hasil.
+
+**Komposisi = peringatan, bukan gerbang (perbaikan T5).**
+Sejak 2026-12-03 kelas komposisi tidak lagi menggagalkan
+kandidat: ketidaksamaan/setara-nya dicatat di daftar
+`peringatan` hasil cek. Alasannya terukur: label komposisi
+berayun antar kedalaman ukur, dan di produksi recreate berkas
+yang **identik** dengan acuannya pernah GAGAL oleh ciri ini
+(S30-b). Kesetaraan `sama_atau_setara` tetap dihitung dan
+dilaporkan per entri periksa (`gerbang: false`).
+
+**Mode `--target jangkar` (perbaikan T5).** Bawaan
+`--target shot`: target = ciri shot pola acuan itu sendiri.
+`--target jangkar` menilai nada kandidat terhadap **jangkar
+video acuan** — palet agregat video + median sat/cerah seluruh
+shot acuan (dihitung dari `visual.json` acuan yang tercatat di
+spesifikasi) — untuk shot **pencilan**: shot yang nada
+sendirinya menyimpang dari videonya, sehingga menambatkan
+kandidat ke nada shot itu justru melestarikan penyimpangannya.
+Yang dinilai terhadap jangkar hanya nada (palet/sat/cerah,
+lantai absolut berlaku sama); komposisi tidak dinilai pada mode
+ini; cek objek wajib tetap berjalan. Hasil membawa blok
+`jangkar` (palet + kedua median + sumbernya) dan
+`mode_target: "jangkar"`.
+
+**Cek objek wajib (K-penuh).** Bila entri spesifikasi memuat
+`objek_wajib` ber-`daftar` tak kosong DAN data objek kandidat
+tersedia (`objek-latar.json` di folder kandidat, atau disebut
+lewat `--objek-latar`), mode cek menambah satu pemeriksaan per
+objek wajib: **kehadiran labelnya** pada inventaris objek
+kandidat. Objek wajib yang hilang membuat kandidat **GAGAL**
+dengan objeknya disebut di `alasan_gagal` ("objek wajib
+'airplane' tidak hadir …"); hasil cek membawa blok `cek_objek`
+berstatus `dijalankan` + daftar `objek_hilang`. Menilai objek
+kandidat berarti menjalankan `ukur_objek_latar.py` pada kandidat
+lebih dulu — bebannya mengikuti tingkat kedalaman produksi
+(DINO bertingkat 1 frame/shot adalah bawaan ekonomisnya).
+**Tanpa data objek kandidat, cek objek DILEWATI dan dicatat
+dilewati** (`cek_objek.status: "dilewati"` + catatan alasannya)
+— dilewati BUKAN dianggap lolos: vonis keseluruhan hanya dari
+pemeriksaan yang benar-benar berjalan, dan catatan "dilewati"
+itu yang dibaca gerbang G-FOOTAGE. Keadaan yang sama berlaku
+bila inventaris kandidat `null` (frame-nya tidak termasuk jatah
+DINO). Entri spesifikasi tanpa `objek_wajib` (K-minimal)
+berstatus `tidak_berlaku` untuk cek ini. Yang dicek hanya
+kehadiran — ambang `porsi_layar` minimum per objek belum
+diberlakukan (angka porsi acuan ikut tercatat di entri periksa
+sebagai bahan kalibrasi), dan kedalaman tidak dicek sama sekali
+(batas deskriptif di sub-bab bidang K-penuh).
 
 **Aturan kalibrasi cek — kandidat dinilai sebagaimana akan
 disajikan (D3; bukti uji K-minimal 2026-12-02).** Target
@@ -406,9 +578,10 @@ target 10,6); kedua aset itu justru yang benar-benar terpilih
 di produksi acuan ujinya, jadi cek dari berkas mentah menolak
 aset yang benar secara sistematis.
 
-## Batas yang dikenal (dari uji K-minimal, 2026-12-02)
+## Batas yang dikenal (dari uji K-minimal + K-penuh, 2026-12-02)
 
-Rincian: berkas uji paket K-minimal di folder riset (`uji-k.md`).
+Rincian: berkas uji paket K-minimal (`uji-k.md`) dan K-penuh
+(`uji-k-penuh.md`) di folder riset.
 
 - Satuan keputusan adalah **shot detektor** `scenes.csv`, yang bisa
   membundel banyak segmen produksi (Tambora: 5 shot detektor untuk
@@ -423,3 +596,174 @@ Rincian: berkas uji paket K-minimal di folder riset (`uji-k.md`).
 - A2-adegan adalah heuristik entropi: grafik lepas yang rinci bisa
   tertukar adegan dan sebaliknya; id aturan selalu tercatat supaya
   vonis bisa diaudit per shot.
+- **(K-penuh, uji 2026-12-02)** Derau inventaris V3 merambat ke
+  spesifikasi apa adanya: label semu sepenuh frame (mis.
+  `computer screen` ±0,98 pada shot render Fern) ikut menjadi
+  objek wajib dan ikut dicek kehadirannya — kandidat yang sah
+  bisa GAGAL oleh label derau. Mitigasinya manusiawi dan tercatat
+  (gerbang G-FOOTAGE membuang label derau per produksi), bukan
+  penyaringan diam-diam di lapis ini.
+- **(K-penuh, uji 2026-12-02)** Kandidat berupa SATU frame still
+  dari shot acuan bisa meleset pita saturasi ±20% terhadap
+  rerata shot-nya sendiri (teramati: selisih 1,0 vs ambang 0,94)
+  sementara potongan klip dari rentang shot yang sama lolos
+  semua ciri — gema pelajaran "dinilai sebagaimana disajikan":
+  kandidat untuk shot bergerak dinilai sebagai klip, bukan
+  still tunggal, bila memungkinkan. **Tindak lanjut 2026-12-03:**
+  kasus persis ini kini LOLOS oleh lantai absolut (ambang
+  berlaku 2,0 > selisih 1,0) — lihat "Lantai absolut" di sub-bab
+  toleransi; pelajaran klip-vs-still tetap berlaku sebagai
+  keutamaan, bukan lagi penentu vonis pada bahan desaturasi.
+- **(Perbaikan Sonnet, 2026-12-03)** Tiga perubahan perilaku
+  dari review penutup: (1) A6 tidak lagi menghasilkan CARI —
+  shot tanpa pemicu aturan positif berstatus BELUM-PUTUS dan
+  menunggu catatan protokol V4; pada regenerasi spesifikasi uji,
+  Fern 8 shot berubah (S04, S38, S43, S44, S68, S71, S74, S75 —
+  termasuk shot yang oleh reviewer dinilai salah rute CARI),
+  Tambora 0; rute aturan positif tidak berubah satu pun.
+  (2) Gerbang cek D3 diperbaiki (kesamaan kedalaman, lantai
+  absolut, komposisi peringatan, mode jangkar) — sub-bab
+  toleransi. (3) `ukur_visual.py` menolak folder kerja milik
+  video lain (sha256 di `visual.json`; `--paksa` membersihkan)
+  — frame basi tidak lagi bisa tercampur antar video (T1).
+
+---
+
+# Lapis V3 — Objek & latar (model, frame contoh)
+
+Mesin: `scripts/ukur_objek_latar.py`, dijalankan dengan
+`venv-visual/bin/python` (torch 2.15 CPU + transformers 5.25 +
+torchvision 0.29 — venv TERPISAH; jangan mencampur pin dengan
+venv-analyzer/venv-clipper). Masukan: `visual.json` + `visual_frames/`
+dari jalan `ukur_visual.py` — video TIDAK didekode ulang (Doktrin
+Sampel & Ubin). Keluaran: berkas sendiri `objek-latar.json` di folder
+kerja (pola pemisahan berkas `keputusan_sumber.py`); `visual.json`
+tidak diubah. Nama bidang selaras dengan yang dibaca lapis lain:
+`shot`, `rentang`, `penanda`, `frame_contoh`/`berkas`, `objek`,
+`latar`, `kedalaman`.
+
+Tiga model berjalan SERIAL — satu model pada satu waktu, tiap model
+dimuat SEKALI per proses dan dibebaskan sebelum model berikutnya.
+Tahap menyiapkan bobot (snapshot HF + bobot Places365) berjalan
+TERPISAH sebelum inferensi apa pun (pelajaran probe: jalan DINO
+pertama mati SIGTERM pada 356 dtk saat unduh 689 MB dan inferensi
+berjalan dalam satu jendela yang sama).
+
+## Anggaran waktu terukur (probe 2026-12-02 + uji paket V3, mesin ini)
+
+| Model | dtk/frame | RAM puncak | Cakupan |
+|---|---|---|---|
+| Places365 ResNet50 | 0,33 (probe); 0,14–0,15 (uji, sesudah pemanasan) | ±0,54 GB | semua frame contoh |
+| Depth Anything V2 Small | 1,6 (probe); 1,3–1,6 (uji) | ±0,67 GB | semua frame contoh |
+| Grounding DINO tiny | 25,1 (probe); 24–28 (uji) | ±2,4 GB | **bertingkat: 1 frame/shot** |
+
+Konsekuensi anggaran yang dinyatakan apa adanya: satu video 76 shot
+pada tingkat STANDAR ≈ Places365 ±0,5 menit + Depth ±6 menit + DINO
+±32–36 menit. DINO adalah satu-satunya penentu biaya lapis ini.
+`--frame-per-shot 3` melipatgandakan bagian DINO (±1,6 jam untuk
+76 shot) — hanya untuk tingkat DALAM atau perintah eksplisit.
+Tahap siapkan bobot juga bisa bermenit-menit bila cache HF perlu
+verifikasi/penyegaran jaringan (teramati 200 dtk pada uji pilot-A)
+— itu biaya tahap siapkan, bukan inferensi.
+
+## Bidang keluaran (`objek-latar.json`)
+
+- `frame[]` per frame contoh: `{shot, berkas, t, objek, latar,
+  kedalaman}`. `objek` = daftar deteksi pada frame jatah DINO,
+  `null` pada frame lain (null berarti "tidak dijalankan", BUKAN
+  "tidak ada objek").
+- `shot[]` per shot: `{shot, rentang, penanda, objek, latar}` —
+  agregat objek + latar (aturan agregat di bawah).
+- `tahap{}`: waktu siapkan/muat/inferensi per model + RSS puncak
+  proses — anggaran lapis selalu bisa diaudit dari keluarannya.
+- `parameter{}`: kedalaman, jatah DINO, prompt, ambang — jalan
+  selalu bisa direproduksi dari berkasnya.
+
+## Objek — Grounding DINO tiny
+
+- **Prompt bawaan (titik keputusan D4) [T]:** `person . vehicle .
+  building . animal .` (orang/kendaraan/bangunan/hewan dari
+  rencana). `--prompt` MENGGANTIKAN daftar itu utuh — benda kunci
+  genre/naskah (airplane, map, computer screen, …) disebut
+  pemanggil lewat argumen ini.
+- Ambang skor + ambang teks pasca-proses: 0,25 (sama dengan probe).
+- Per deteksi: `label` + `label_mentah`, `skor`, `kotak`
+  ternormalisasi 0–1 `[x0, y0, x1, y1]`, `rasio_luas` kotak.
+  Pasca-proses transformers 5.25 kadang menggabungkan label
+  antarfrasa (probe: "airplane building vehicle") atau memecahnya
+  jadi token sebagian ("figure", "stick") — `label` dinormalisasi
+  ke frasa prompt terpanjang yang terkandung di dalamnya, label
+  aslinya tetap disimpan di `label_mentah` untuk audit.
+- Agregat per shot: `jumlah` = cacah maksimum serentak label itu
+  dalam SATU frame DINO; `porsi_layar` = jumlah luas kotak label
+  itu terbesar dalam satu frame. Kotak bertumpang tindih dihitung
+  ganda, jadi `porsi_layar` BISA > 1 pada deteksi bertumpuk
+  (teramati pada grafis Tambora: `map` 2,35, `chart` 2,53). Baca
+  sebagai sinyal keberadaan + dominasi kasar, bukan tutupan layar
+  eksak.
+- **Rasio luas berasal dari KOTAK deteksi, bukan masker. SAM 2
+  DITUNDA** — penyimpangan sadar dari rencana sintesis: SAM 2
+  adalah model terberat di kelasnya (enkoder per frame + memori
+  antar frame; perkiraan dokumentasi menempatkan biayanya sekelas
+  atau di atas DINO) dan BELUM diprobe di mesin ini. Tanpa masker:
+  tidak ada bidang `gerak`, tidak ada porsi layar eksak, tidak ada
+  pelacakan antar frame contoh. Bidang itu tidak diisi dan tidak
+  dikarang; masuknya SAM 2 menunggu uji muat tersendiri.
+
+## Latar — Places365 (ResNet50, bobot resmi MIT CSAIL)
+
+- Per frame contoh: 3 label teratas + skor softmax. Agregat per
+  shot: skor maksimum per label lintas frame contoh shot itu,
+  3 teratas.
+- **Aturan `tidak_berlaku` (pelajaran probe, mengikat):** shot
+  berpenanda `diagram` (v1) → inferensi dilewati, keluaran
+  `places365: null, tidak_berlaku: "diagram"`. Label adegan untuk
+  grafis tidak bermakna (probe: grafis garis waktu terbaca
+  `ice_shelf` 0,54) dan TIDAK disimpan sebagai label adegan.
+  Konsekuensi yang dinyatakan: shot yang penanda diagramnya
+  positif palsu kehilangan label latar di lapis ini (perbaikannya
+  jalur protokol V4, bukan menimpa di sini); sebaliknya shot
+  grafik yang LUPUT dari penanda (negatif palsu v1) tetap menerima
+  label Places365 yang sama tidak bermaknanya — teramati pada
+  Tambora shot 4 (`home_theater` pada shot bagan). Label latar
+  selalu dibaca bersama `penanda` + vonis protokol.
+
+## Kedalaman — Depth Anything V2 Small
+
+Statistik per frame dari peta kedalaman relatif model (skala
+arbitrer per frame): `min`, `maks`, `rerata`, `rentang`, `std`
+mentah, plus dua turunan ternormalisasi — `std_ternormalisasi`
+= std/rentang, dan `porsi_pita_dominan` = porsi piksel terbesar
+dalam satu dari 10 pita histogram rentang.
+
+- `datar` [T]: `porsi_pita_dominan ≥ 0,60`.
+- `lapis_jelas` [T]: `std_ternormalisasi ≥ 0,15` dan tidak datar.
+- Agregat per shot: rerata `rentang` + rerata `std_ternormalisasi`
+  lintas frame contoh; `datar` = mayoritas frame; `lapis_jelas`
+  = salah satu frame.
+- **Status kalibrasi (uji V3 — dicatat apa adanya):** indikator
+  `datar` LEMAH pada grafis. Depth Anything menggambar relief
+  semu pada peta/bagan datar, sehingga hanya 1 dari 15 frame
+  Tambora (yang shot-shotnya didominasi grafis datar) terbaca
+  `datar`. Pemisah terkuat yang teramati justru `std` MENTAH:
+  grafis Tambora 0,36–0,81, ilustrasi pilot-A 1,7–2,2, dan
+  frame berlapis probe 1,2–1,5 — tetapi skala mentah adalah
+  keluaran model per frame, jadi ambang mentah belum dibakukan.
+  Utang kalibrasi: rumuskan indikator datar gabungan (std mentah
+  + porsi pita) dan uji ulang pada korpus yang sama sebelum
+  status indikator ini naik. `std_ternormalisasi` dan
+  `lapis_jelas` tetap sah sebagai pembanding relatif ANTAR
+  frame/shot dalam satu video, bukan vonis absolut lintas video.
+
+## Batas keras & gagal-di-awal
+
+- Sisi panjang frame > 768 px diturunkan di memori sebelum
+  DINO/Depth (frame contoh V1 sudah 640 px, jadi jalur ini
+  jarang aktif).
+- Gagal di awal (kode keluar 2, pola skrip analyzer): visual.json
+  hilang / bukan keluaran `ukur_visual.py` / seksi `v1` kosong;
+  `visual_frames/` atau berkas `frame_contoh` hilang; pustaka
+  model tidak termuat (venv salah — pakai `venv-visual`);
+  `--frame-per-shot` di luar {1, 3}; prompt kosong sesudah
+  dipecah; bobot Places365 tidak bisa disiapkan (unduh gagal dan
+  tidak ada salinan lokal).

@@ -19,10 +19,15 @@ V2 menumpang frame contoh + seksi v1 dari jalan V1 di folder kerja yang sama; bi
 skrip GAGAL di awal ("jalankan --lapis v1 dulu"). --lapis semua = V1 lalu V2 dalam satu jalan.
 Menulis <folder-kerja>/visual.json (seksi visual_dalam.v1 / .v2; seksi lapis lain tidak disentuh) dan
 <folder-kerja>/visual_frames/ (frame contoh + ubin untuk lapis berikutnya).
+KEPEMILIKAN FOLDER KERJA (perbaikan T1, review Sonnet 2026-12-03): sha256 video dicatat di
+visual.json (bidang visual_dalam.sha_video). Jalan V1 pada folder yang visual.json-nya menyebut
+sha video LAIN gagal di awal (kode keluar 2) — frame/scenes basi video lain tidak pernah dipakai
+diam-diam. --paksa menimpa: frame contoh + ubin lama dibersihkan dan scenes.csv milik video lama
+dibuang (deteksi ulang lewat --detector). Ekstraksi frame selalu memakai ffmpeg -y.
 Butuh: ffmpeg/ffprobe di PATH (V1); Python 3 dengan numpy, Pillow, opencv (cv2), scikit-learn
 (semua tersedia di venv-analyzer). Skrip memeriksa prasyarat di AWAL dan berhenti dengan pesan jelas.
 """
-import argparse, csv, json, math, os, re, shutil, struct, subprocess, sys, tempfile, wave
+import argparse, csv, hashlib, json, math, os, re, shutil, struct, subprocess, sys, tempfile, wave
 
 def run(cmd, **kw):
     kw.setdefault("stdin", subprocess.DEVNULL)  # cegah ffmpeg/ffprobe terblokir membaca stdin warisan
@@ -88,9 +93,37 @@ def baca_scenes(path):
     return shots
 
 def ekstrak_frame(video, t, out, width=KERJA_W):
-    run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", video,
+    # -y WAJIB (perbaikan T1): tanpa -y, ffmpeg menolak menimpa berkas yang sudah ada dan
+    # frame basi jalan sebelumnya terbaca sebagai frame video ini.
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", video,
          "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "4", out])
     return out if os.path.exists(out) else None
+
+def sha256_video(path):
+    """sha256 isi berkas video (dibaca mengalir) — cap kepemilikan folder kerja (T1)."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for blok in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            h.update(blok)
+    return h.hexdigest()
+
+def bersihkan_frame_lama(vfr):
+    """Hapus frame contoh + ubin sisa jalan sebelumnya di folder kerja (T1).
+    Frame adalah artefak turunan yang selalu dibuat ulang oleh jalan ini; membiarkannya
+    berarti frame video lain (atau kedalaman lain) bisa terbaca sebagai milik jalan ini.
+    Mengembalikan jumlah berkas yang dihapus."""
+    n = 0
+    if os.path.isdir(vfr):
+        for nama in os.listdir(vfr):
+            if nama.endswith(".jpg"):
+                os.remove(os.path.join(vfr, nama)); n += 1
+        tiles = os.path.join(vfr, "tiles")
+        if os.path.isdir(tiles):
+            for nama in os.listdir(tiles):
+                p = os.path.join(tiles, nama)
+                if os.path.isfile(p):
+                    os.remove(p); n += 1
+    return n
 
 def jendela_frames(video, t0, durasi, fps=10):
     """Frame kecil 160x90 pada fps tetap mulai t0; kembalikan list (t, array abu-abu float)."""
@@ -579,7 +612,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video"); ap.add_argument("--out", required=True)
     ap.add_argument("--lapis", choices=["v1", "v2", "v3", "semua"], default="v1",
-                    help="lapis yang dijalankan (baku: v1; v3 belum dibangun — gagal di awal; v2 menumpang keluaran v1; semua = v1 lalu v2)")
+                    help="lapis yang dijalankan (baku: v1; v3 hidup di skrip terpisah ukur_objek_latar.py — gagal di awal dengan petunjuk; v2 menumpang keluaran v1; semua = v1 lalu v2)")
+    ap.add_argument("--paksa", action="store_true",
+                    help="timpa cap kepemilikan folder kerja: bila visual.json/scenes.csv di --out milik video lain (sha berbeda), bersihkan frame + scenes lama dan lanjut (bawaan: gagal di awal, kode keluar 2)")
     ap.add_argument("--model-yunet", default=None,
                     help="path berkas model YuNet (.onnx) untuk wilayah subjek cahaya V2; tanpa ini wilayah ukur = wilayah tertajam (selalu dicatat per frame)")
     ap.add_argument("--kedalaman", choices=["CEPAT", "STANDAR", "DALAM"], default="STANDAR")
@@ -590,7 +625,9 @@ def main():
                     help="hanya dipakai bila scenes.csv belum ada di folder kerja: deteksi shot di sini lewat jalur yang sama dengan ukur_video.py")
     a = ap.parse_args()
     if a.lapis == "v3":
-        gagal("lapis v3 belum dibangun (V1 = v3.3.0, V2 = v3.4.0; v3 paket V3). Pakai --lapis v1, v2, atau semua.")
+        gagal("lapis v3 tidak tinggal di skrip ini — ia skrip terpisah scripts/ukur_objek_latar.py "
+              "(Lapis V3: objek & latar, sejak v3.7.0). Jalankan: venv-visual/bin/python "
+              "scripts/ukur_objek_latar.py <visual.json>. Di skrip ini pakai --lapis v1, v2, atau semua.")
     if a.lapis == "v2":
         # V2 menumpang keluaran V1 di folder kerja — video sumber tidak perlu ada.
         try:
@@ -626,8 +663,49 @@ def main():
     ada_audio = any(s.get("codec_type") == "audio" for s in meta.get("streams", []))
     print(f"meta ok: {dur:.1f}s | audio: {'ada' if ada_audio else 'tidak ada'}")
 
-    # ---------- daftar shot ----------
+    # ---------- kepemilikan folder kerja (perbaikan T1) ----------
+    # visual.json yang menyebut sha video lain = folder ini milik video lain: berhenti,
+    # kecuali --paksa (frame + scenes lama dibuang, bukan dipakai ulang diam-diam).
+    video_sha = sha256_video(video)
+    vpath_awal = os.path.join(WORK, "visual.json")
+    sha_lama = None
+    if os.path.exists(vpath_awal):
+        try:
+            sha_lama = json.load(open(vpath_awal)).get("visual_dalam", {}).get("sha_video")
+        except Exception:
+            sha_lama = None
+    paksa_beda_video = False
+    if sha_lama and sha_lama != video_sha:
+        if not a.paksa:
+            gagal(f"folder kerja {WORK} milik video lain (visual.json mencatat sha_video "
+                  f"{sha_lama[:12]}…, video ini {video_sha[:12]}…) — menolak memakai ulang "
+                  "frame/scenes basi (T1). Pakai folder --out lain, atau --paksa untuk "
+                  "membersihkan folder ini dan mengukur ulang dari nol.")
+        paksa_beda_video = True
+        print("PERINGATAN: --paksa — folder kerja milik video lain; frame + scenes lama dibuang.")
     scenes_path = os.path.join(WORK, "scenes.csv")
+    if paksa_beda_video and os.path.exists(scenes_path):
+        os.remove(scenes_path)
+        print("scenes.csv lama dibuang (milik video lain) — deteksi ulang lewat --detector.")
+    elif os.path.exists(scenes_path):
+        # scenes.csv tanpa cap sha: kewarasan terakhir = akhir shot terakhir ≈ durasi video ini
+        try:
+            akhir_scenes = baca_scenes(scenes_path)[-1]["end"]
+        except Exception:
+            akhir_scenes = None
+        if akhir_scenes is not None and abs(akhir_scenes - dur) > 1.5:
+            if not a.paksa:
+                gagal(f"scenes.csv di {WORK} berakhir di {akhir_scenes:.2f} dtk tetapi video ini "
+                      f"{dur:.2f} dtk — scenes.csv diduga milik video lain (T1). Jalankan "
+                      "ukur_video.py untuk video ini, sebut --detector, atau --paksa untuk "
+                      "membuang scenes.csv lama.")
+            os.remove(scenes_path)
+            print("PERINGATAN: --paksa — scenes.csv lama (durasi tak cocok) dibuang.")
+    n_bersih = bersihkan_frame_lama(VFR)
+    if n_bersih:
+        print(f"frame lama dibersihkan dari folder kerja: {n_bersih} berkas (T1)")
+
+    # ---------- daftar shot ----------
     if not os.path.exists(scenes_path):
         if a.detector is None:
             gagal(f"scenes.csv tidak ada di {WORK} — jalankan ukur_video.py dulu, atau sebut --detector ffmpeg|scenedetect.")
@@ -771,6 +849,7 @@ def main():
     except Exception:
         versi = None
     vd["versi_skill"] = versi; vd["kedalaman"] = a.kedalaman
+    vd["sha_video"] = video_sha; vd["video"] = os.path.basename(video)  # cap kepemilikan folder (T1)
     vd["v1"] = {"transisi": transisi,
                 "shot": [per_shot[k] for k in sorted(per_shot)],
                 "agregat": agregat}

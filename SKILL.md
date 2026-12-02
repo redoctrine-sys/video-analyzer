@@ -130,7 +130,8 @@ analisis — itu karangan.**
   `pacing.txt`, `transcript.txt`, `scenes.csv`, `meta.txt`,
   `audio-metrics.txt`, `visual_frames/`, `visual.json`. (`times.txt` dan `pacing.txt` adalah keluaran
   wajib lapisan breakdown — lihat Tahap 1; `visual_frames/` dan
-  `visual.json` adalah keluaran Lapis Visual Dalam — lihat Tahap 1.5.)
+  `visual.json` adalah keluaran Lapis Visual Dalam, dan
+  `objek-latar.json` keluaran Lapis V3-nya — lihat Tahap 1.5.)
 - **Mesin ukur resmi:** `scripts/ukur_video.py <video> --out
   <folder-kerja>` menghasilkan `meta.txt`, `scenes.csv`, `pacing.txt`,
   `frames/` + `times.txt`, dan `grids/` dalam satu jalan — dipanen dari
@@ -285,6 +286,50 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   ambang gagal 30%, dengan dua utang kalibrasi tercatat (kelas
   `center` pada subjek besar terpusat; stabilitas label di sekitar
   ambang simetri).
+- **Lapis V3 — objek & latar (model)** (paket V3, v3.7.0):
+  mesin BARU `scripts/ukur_objek_latar.py <visual.json> [--out
+  <objek-latar.json>] [--kedalaman CEPAT|STANDAR|DALAM]
+  [--frame-per-shot 1|3] [--prompt "frasa . frasa ."]
+  [--dir-model <folder>]`, dijalankan dengan
+  `venv-visual/bin/python` (venv TERPISAH: torch CPU +
+  transformers + torchvision — jangan venv-analyzer). Menumpang
+  frame contoh + seksi `v1` dari jalan V1 (video TIDAK didekode
+  ulang) dan menulis berkas keluaran SENDIRI `objek-latar.json`
+  di folder kerja — `visual.json` tidak diubah. Tiga model
+  berjalan SERIAL, tiap model dimuat SEKALI per proses, dan
+  tahap menyiapkan bobot berjalan TERPISAH sebelum inferensi
+  (pelajaran probe: jalan DINO pertama mati SIGTERM saat unduh
+  + inferensi berjalan bersamaan): **Places365** ResNet50
+  (jenis latar per frame contoh, semua frame contoh,
+  ±0,3 dtk/frame) + **Depth Anything V2 Small** (statistik
+  kedalaman latar per frame contoh — rerata/rentang/indikator
+  datar, semua frame contoh, ±1,6 dtk/frame) + **Grounding
+  DINO tiny** (inventaris objek open-vocabulary per frame —
+  label, skor, kotak, rasio luas — ±25 dtk/frame sehingga
+  **bertingkat: bawaan 1 frame per shot** (frame tengah);
+  `--frame-per-shot 3` hanya untuk tingkat DALAM / perintah
+  eksplisit; anggaran satu video 76 shot STANDAR ≈ 36 menit
+  dan hampir seluruhnya DINO). Aturan mengikat dari probe:
+  label Places365 pada shot berpenanda `diagram` ditandai
+  `tidak_berlaku: "diagram"` dan TIDAK disimpan sebagai label
+  adegan. Prompt objek bawaan (titik keputusan D4) berstatus
+  [T] — `person . vehicle . building . animal .` — dan diganti
+  utuh lewat `--prompt` (benda kunci disebut pemanggil). Rasio
+  luas objek berasal dari KOTAK deteksi, bukan masker:
+  **SAM 2 ditunda** (model terberat, belum diprobe) — belum ada
+  masker, gerak objek, atau porsi layar eksak di lapis ini.
+  Definisi bidang, anggaran waktu terukur, dan status
+  kalibrasi indikator datar: `references/visual-dalam.md`
+  bagian Lapis V3. Bukti jalan pertama (2026-12-02, uji paket
+  V3): cakupan Places365 + Depth 100% di ketiga klip uji
+  (Fern 76/76 shot — 228/228 frame kedalaman, 29 shot diagram
+  bertanda `tidak_berlaku`; Tambora 5/5; pilot-A 6/6); pesawat
+  Fern S001 tertangkap DINO (skor 0,84, kotak persis di
+  pesawat kecil tengah frame); indikator datar kedalaman
+  terbukti LEMAH pada grafis rinci Tambora (utang kalibrasi
+  tercatat di referensi — pemisah terkuat yang teramati adalah
+  std mentah). Angka lengkap: berkas uji paket V3 di folder
+  riset analyzer.
 - **Lapis V4 — protokol baca visual-dalam** (paket V4, v3.5.0):
   lapis penilaian mata terstruktur di atas keluaran ukur —
   BUKAN skrip. Protokol penuh: `references/protokol-visual-dalam.md`
@@ -312,25 +357,43 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
 
 ### Lapis K — Spesifikasi Keputusan Sumber (keputusan_sumber.py)
 
-Lapis keluaran (paket K-minimal, v3.6.0): menurunkan **keputusan
+Lapis keluaran (paket K-penuh, v3.8.0; K-minimal v3.6.0 adalah
+keadaannya tanpa data V3): menurunkan **saran rute
 sumber per shot** dari keluaran lapis ukur — peran yang diputuskan
-user 2026-12-02: analyzer yang menentukan cara memilih footage
+user 2026-12-02: analyzer yang mengusulkan cara memilih footage
 atau perlu create. Ia tidak mengukur apa pun; ia menerapkan tabel
-aturan eksplisit di atas ciri terukur. Definisi aturan, ambang,
-format masukan/keluaran, dan batasnya: `references/visual-dalam.md`
-bagian "Lapis K".
+aturan eksplisit di atas ciri terukur. **Lapis ini pemberi saran,
+bukan gerbang produksi:** keputusan akhir sumber per shot milik
+manusia lewat gerbang konsumennya (G-FOOTAGE di footage-finder /
+produser di video-creator); saran boleh ditimpa dengan disposisi
+tertulis, dan akurasi rutenya terbatas — lihat bukti jalan dan
+bukti produksi di bawah sebelum memperlakukannya sebagai vonis.
+Definisi aturan, ambang, format masukan/keluaran, dan batasnya:
+`references/visual-dalam.md` bagian "Lapis K".
 
 - **Mesinnya:** `scripts/keputusan_sumber.py <visual.json> --out
   <spesifikasi-sumber.json> [--shot <daftar-shot-produksi.csv>]
-  [--protokol <catatan-protokol.json>] [--toleransi <berkas.json>]
-  [--judul <label>]`, dijalankan dengan `venv-analyzer/bin/python`
+  [--protokol <catatan-protokol.json>] [--objek-latar
+  <objek-latar.json>] [--teks-shot <teks-shot.json>]
+  [--toleransi <berkas.json>] [--judul <label>]`, dijalankan dengan `venv-analyzer/bin/python`
   (hanya pustaka standar). Prasyarat keras: `visual.json` dengan
-  seksi `v1` DAN `v2` — kurang satu, skrip gagal di awal. Mode cek
+  seksi `v1` DAN `v2` — kurang satu, skrip gagal di awal.
+  `objek-latar.json` Lapis V3 dicari otomatis di folder visual.json
+  (atau disebut lewat `--objek-latar`): ada → spesifikasi K-penuh,
+  tidak ada → perilaku K-minimal. Mode cek
   kandidat: `--spec <spesifikasi.json> --cek <visual.json kandidat>
   --untuk <id shot>` (kandidat diukur `ukur_visual.py` lebih dulu;
-  still dibungkus jadi video pendek supaya lintasan ukurnya sama).
+  still dibungkus jadi video pendek supaya lintasan ukurnya sama)
+  — plus **cek kehadiran objek wajib** bila data objek kandidat
+  (`objek-latar.json` kandidat) tersedia: objek wajib yang hilang
+  = GAGAL dengan objeknya disebut; tanpa data itu cek objek
+  dilewati dan tercatat dilewati, bukan dianggap lolos.
 - **Isi spesifikasi** (JSON + tabel baca `.md` di sampingnya): per
-  shot — `ciri_spesifikasi` (transisi masuk, palet target, sat/
+  shot — `klaim_narasi` (opsional: kalimat narasi yang dilayani
+  shot, teks manusia dari berkas `--teks-shot`; `null` bawaan —
+  lapis ini tidak menilai kecocokannya dengan gambar, T3; ia
+  diteruskan ke gerbang relevansi G-FOOTAGE footage-finder),
+  `ciri_spesifikasi` (transisi masuk, palet target, sat/
   cerah, kelas komposisi — label protokol V4 mengalahkan label `v2`
   bila catatan `--protokol` diberikan — kelas cahaya, tekstur,
   penanda diagram, durasi), `jalur_rekomendasi` (salah satu dari
@@ -339,24 +402,62 @@ bagian "Lapis K".
   menunjuk angka ciri pemicunya + id aturannya, `toleransi`
   (bawaan di `references/toleransi-sumber-bawaan.json` —
   **baku kerja, diratifikasi user 2026-12-02**, keputusan D3;
-  tetap dapat direvisi), dan `brief_create`
-  (terisi hanya pada jalur create). `skala_shot`, `objek_wajib`,
-  dan `latar` selalu `null` di versi minimal ini — menunggu V3
-  (K-penuh), tidak dikarang.
+  tetap dapat direvisi — yang diratifikasi D3 adalah **angka
+  toleransi ini**; tabel aturan rute di bawahnya tetap
+  **kalibrasi berjalan [T]**, belum diratifikasi), dan `brief_create`
+  (terisi hanya pada jalur create). Pada K-penuh, `objek_wajib`
+  (label + jumlah + porsi layar kotak dari DINO — porsi bisa > 1
+  karena tumpang tindih, caveat tertulis di bidangnya) dan
+  `latar` (jenis Places365 + struktur kedalaman **deskriptif** —
+  pita std mentah berlabel utang kalibrasi, indikator `datar`
+  bukan gerbang) terisi dari `objek-latar.json`; tanpa berkas itu
+  keduanya `null` seperti K-minimal. `skala_shot` tetap `null` —
+  satu-satunya bidang tertunda, pengisinya antre di paket V5-d.
 - **Konsumen:** berkas spesifikasi dilampirkan ke paket
-  **footage-finder** sebagai dasar vonis **G-FOOTAGE** (kandidat
-  diterima bila ciri terukurnya dalam toleransi; penolakan menunjuk
-  ciri yang meleset), dan `brief_create`-nya menjadi brief produksi
-  shot di **video-creator** bila tidak ada kandidat yang lolos.
+  **footage-finder** sebagai dasar **G-FOOTAGE** (diatur di
+  footage-finder §1.4 dan §8: kandidat rute CARI/ARSIP-STILL
+  diterima bila ciri terukurnya dalam toleransi, penolakan
+  menunjuk ciri yang meleset, rute create diteruskan sebagai
+  brief, dan rute **BELUM-PUTUS** wajib diputuskan catatan
+  protokol V4 atau manusia sebelum gerbang lolos), dan
+  `brief_create`-nya menjadi brief produksi shot di
+  **video-creator** bila tidak ada kandidat yang lolos (dikonsumsi
+  di Lane A langkah A2; diatur di video-creator §6).
 - Bukti jalan pertama (2026-12-02, uji paket K-minimal): cakupan
   Fern pilot-hijack 76/76 shot + Tambora 5/5; sampel terarah Fern
-  8/8 (rekonstruksi/grafik tidak satu pun jatuh ke CARI) dan
+  8/8 (rekonstruksi/grafik tidak satu pun jatuh ke CARI **pada
+  sampel 8 shot itu** — sampel terarah kecil, dan aturannya ikut
+  dibentuk dari bahan uji yang sama, jadi angka ini **bukan**
+  laju ketepatan atas video penuh: pada jalan penuh Fern, 19 shot
+  ber-rute CARI dan review penutup 2026-12-03 menilai beberapa
+  rute CARI itu keliru) dan
   Tambora 5/5 dengan catatan protokol (tanpa protokol, dokumen
   arsip Tambora meleset ke BUAT karena positif palsu penanda
   diagram — batas yang tercatat di referensi); mode produksi
   Tambora-5 5/5; satu putaran kalibrasi aturan ANIMATE dari bahan
   uji yang sama. Angka lengkap: berkas uji paket K-minimal di
   folder riset analyzer.
+- Bukti jalan K-penuh (2026-12-02, uji paket K-penuh): bidang
+  terisi 100% pada shot berdata V3 (Fern 76/76, Tambora 5/5);
+  spesifikasi Fern S01 memuat `airplane` sebagai objek wajib;
+  cek kandidat berdata objek bekerja dua arah — kandidat yang
+  kehilangan objek wajib GAGAL dengan objeknya disebut
+  (`airplane`), kandidat lengkap (potongan klip rentang shot
+  acuan) LOLOS 6/6 pemeriksaan; tanpa data objek kandidat cek
+  tercatat dilewati. Angka lengkap: `uji-k-penuh.md` di folder
+  riset analyzer.
+- Bukti produksi (recreate Tambora, 2026-12-02): rute Lapis K
+  cocok dengan kelas sumber produksi asal pada **41/56 shot
+  (73%)**; pembanding tebakan mayoritas "selalu BUAT" atas bahan
+  yang sama adalah **66%** — dan kelas acuannya adalah pilihan
+  produksi asal sendiri (produksi yang dikritik user), jadi
+  angka ini mengukur kesepakatan dengan produksi lama, bukan
+  kebenaran mutlak. Pada produksi itu rute tidak mengubah satu
+  pun keputusan sumber (15 rute yang berbeda ditimpa disposisi
+  tertulis) dan gerbang cek tidak menolak satu pun kandidat yang
+  akhirnya dipakai — inilah dasar lapis ini disebut **saran rute
+  bergerbang manusia**, bukan gerbang produksi (review penutup
+  2026-12-03, temuan T4–T5).
 
 ### Video panjang (dedup, tiling, dry-run)
 
@@ -671,6 +772,26 @@ di `references/kandidat-sintesis.md`):
   dirancang sebagai jalur opsional `--model-yunet` tetapi modelnya
   BELUM diserap — belum ada berkas model terverifikasi di skill
   ini, jadi jalur wajah belum aktif/teruji.
+- **Places365 ResNet50** (CSAILVision; kode MIT, bobot pretrained
+  CC BY — registry: `references/lisensi-model.md`) —
+  **DISERAP sebagai alat**: mesin jenis latar Lapis V3 di
+  `scripts/ukur_objek_latar.py` Tahap 1.5, dijalankan lewat
+  torchvision di `venv-visual`; bobot diunduh sekali ke folder
+  model di luar skill dan dicatat path + ukurannya di berkas uji
+  paket V3.
+- **Depth Anything V2 Small** (depth-anything, lewat transformers) —
+  **DISERAP sebagai alat**: mesin statistik kedalaman latar
+  Lapis V3 di skrip yang sama; lisensi **Apache-2.0** untuk varian
+  Small yang dipakai (Base/Large/Giant berlisensi CC-BY-NC-4.0 —
+  jangan ganti varian tanpa cek ulang); registry:
+  `references/lisensi-model.md`.
+- **Grounding DINO tiny** (IDEA-Research, lewat transformers) —
+  **DISERAP sebagai alat**: mesin inventaris objek
+  open-vocabulary Lapis V3 di skrip yang sama (bertingkat
+  1 frame/shot — lihat Tahap 1.5); lisensi **Apache-2.0** (kode +
+  bobot, termasuk varian tiny yang dipakai); registry:
+  `references/lisensi-model.md`. SAM 2 BELUM diserap (ditunda —
+  belum diprobe, terberat di kelasnya).
 
 ## Hubungan dengan skill lain
 
@@ -714,11 +835,15 @@ di `references/kandidat-sintesis.md`):
   ke paketnya sebagai dasar vonis **G-FOOTAGE** — kandidat footage
   diterima bila ciri terukurnya berada dalam `toleransi`
   spesifikasi, ditolak dengan ciri yang meleset sebagai alasannya.
+  Perlakuan lengkapnya (rute create diteruskan sebagai brief,
+  rute BELUM-PUTUS diputuskan protokol/manusia) diatur di
+  footage-finder §1.4 dan §8.
 - **video-creator** — konsumen `brief_create` Lapis K: bila tidak
   ada kandidat yang lolos G-FOOTAGE, spesifikasi create per shot
   (jalur BUAT prosedural / GENERATE AI / ANIMATE kode + palet
   target, kelas komposisi, kelas cahaya) menjadi brief produksi
-  shot itu di jalur produksinya.
+  shot itu di jalur produksinya — dikonsumsi di Lane A langkah
+  A2, diatur di video-creator §6.
 - Kandidat open-source yang masih antre untuk sintesis berikutnya
   (cross-check Gemini-native, dedup/tiling lanjutan): lihat
   `references/kandidat-sintesis.md`.

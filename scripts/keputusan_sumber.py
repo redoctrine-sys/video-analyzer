@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""keputusan_sumber.py — Lapis K (minimal) video-analyzer: spesifikasi keputusan sumber per shot.
+"""keputusan_sumber.py — Lapis K (penuh) video-analyzer: spesifikasi keputusan sumber per shot.
 
 Menurunkan keputusan sumber dari keluaran Lapis Visual Dalam (visual.json seksi v1+v2,
-ditambah catatan protokol V4 bila diberikan) TANPA mengukur apa pun sendiri:
+ditambah catatan protokol V4 bila diberikan, ditambah objek-latar.json Lapis V3 bila
+ada di folder kerja yang sama) TANPA mengukur apa pun sendiri:
 untuk tiap shot dikeluarkan ciri terukurnya, rekomendasi jalur sumber
 (CARI footage / ARSIP-STILL / BUAT prosedural / GENERATE AI / ANIMATE kode),
 ambang kecocokan (toleransi) untuk calon footage, dan brief create bila jalur
-create yang disarankan. Tabel aturan keputusan yang eksplisit — bukan logika
-tersembunyi — ada di references/visual-dalam.md bagian "Lapis K".
+create yang disarankan. Shot yang tidak memicu aturan positif apa pun TIDAK lagi
+jatuh ke CARI secara bawaan (perbaikan T4, review Sonnet 2026-12-03): ia berjalur
+BELUM-PUTUS (aturan A6-belum-putus) — wajib catatan protokol V4 atas shot itu
+sebelum manusia memutuskan jalur sumbernya di G-FOOTAGE. Tabel aturan keputusan
+yang eksplisit — bukan logika tersembunyi — ada di references/visual-dalam.md
+bagian "Lapis K".
 Konsumen: footage-finder (dasar vonis G-FOOTAGE) dan video-creator (brief create).
 Toleransi bawaan berstatus baku kerja — diratifikasi user 2026-12-02 (keputusan D3;
 angka tidak berubah dari bawaan [T] semula, tetap dapat direvisi); aturan keputusan
@@ -17,6 +22,21 @@ Pakai (mode buat):
   python3 -I keputusan_sumber.py <visual.json> --out <spesifikasi-sumber.json>
       [--shot <daftar-shot-produksi.csv>] [--protokol <catatan-protokol.json>]
       [--toleransi <berkas-toleransi.json>] [--judul <label-acuan>]
+      [--objek-latar <objek-latar.json>] [--teks-shot <teks-shot.json>]
+  teks-shot.json (opsional) memuat klaim narasi per shot dari teks produksi:
+  {"shot": {"<id produksi atau nomor shot acuan>": {"klaim_narasi": "..."}}}
+  (nilai boleh string langsung). Bila diberikan, bidang klaim_narasi entri
+  spesifikasi TERISI dari berkas itu; tanpa berkas, bidang itu null di semua
+  entri dan keluaran selain itu identik. Klaim narasi adalah teks MANUSIA —
+  kalimat narasi yang dilayani shot — dan lapis ini TIDAK menilai kecocokannya
+  dengan gambar (relevansi narasi<->shot belum dinilai mesin, temuan T3 review
+  Sonnet 2026-12-03); bidangnya ada supaya gerbang relevansi manusia di
+  G-FOOTAGE (footage-finder) menerima klaimnya di berkas yang sama.
+  objek-latar.json (keluaran ukur_objek_latar.py, Lapis V3) dicari otomatis di folder
+  yang sama dengan visual.json acuan; --objek-latar menimpanya. Bila ada, bidang
+  objek_wajib + latar pada spesifikasi TERISI dari datanya (Lapis K-penuh); bila tidak
+  ada, bidang itu tetap null seperti K-minimal — tidak dikarang. skala_shot tetap null
+  di kedua keadaan: pengisinya antre di paket V5-d.
   Tanpa --shot: satu entri spesifikasi per shot acuan itu sendiri (mode acuan).
   Dengan --shot: satu entri per baris CSV produksi (kolom: id, deskripsi,
   niat_visual, pola_acuan opsional) — pola acuan dipilih dari shot visual.json
@@ -25,9 +45,28 @@ Pakai (mode buat):
 Pakai (mode cek kandidat):
   python3 -I keputusan_sumber.py --spec <spesifikasi-sumber.json>
       --cek <visual.json kandidat> --untuk <id-shot-di-spec> [--out <hasil-cek.json>]
+      [--objek-latar <objek-latar.json kandidat>] [--target shot|jangkar]
   Kandidat diukur dengan ukur_visual.py (still dibungkus jadi video pendek dulu oleh
   pemanggil, supaya lintasan ukurnya identik). Vonis LOLOS/GAGAL per ciri dengan
-  selisih terukurnya — penolakan selalu menunjuk ciri yang meleset.
+  selisih terukurnya — penolakan selalu menunjuk ciri yang meleset. Bila entri
+  spesifikasi memuat objek_wajib DAN data objek kandidat tersedia (objek-latar.json
+  di folder kandidat, atau --objek-latar), kehadiran tiap objek wajib ikut dicek:
+  objek wajib yang hilang membuat kandidat GAGAL dengan objeknya disebut. Tanpa data
+  objek kandidat, cek objek DILEWATI dan dicatat dilewati — bukan dianggap lolos.
+  Struktur kedalaman pada spesifikasi bersifat deskriptif dan TIDAK dicek sebagai
+  gerbang (indikator datar V3 berutang kalibrasi — lihat references/visual-dalam.md).
+  Perbaikan gerbang cek (T5, review Sonnet 2026-12-03):
+  - kandidat dan acuan WAJIB terukur pada kedalaman contoh yang sama; berbeda =
+    cek DITOLAK (hasil tertulis + kode keluar 2) sebelum ciri apa pun dinilai;
+  - toleransi saturasi/kecerahan punya LANTAI ABSOLUT [T] (sat_lantai_absolut /
+    cerah_lantai_absolut): ambang berlaku = maks(pita relatif, lantai) — pita
+    relatif menyempit di bawah deviasi sampling pada bahan desaturasi;
+  - kelas komposisi TURUN dari vonis menjadi PERINGATAN (label komposisi berayun
+    antar kedalaman ukur — penolakan palsu atas berkas identik di produksi);
+  - --target jangkar menilai nada kandidat terhadap JANGKAR video acuan (palet
+    agregat + median sat/cerah seluruh shot acuan) — untuk shot pencilan yang
+    nada shot-nya sendiri menyimpang dari videonya; bawaan --target shot =
+    perilaku lama (target = ciri shot pola acuan).
 
 Prasyarat diperiksa di AWAL; kekurangan berhenti dengan pesan jelas + kode keluar 2
 (pola skrip analyzer lain). Tanpa dependensi di luar pustaka standar.
@@ -63,9 +102,40 @@ TOLERANSI_BAWAAN = {
     "jarak_palet_maks": 12.0,      # ΔE76 warna dominan kandidat ke warna target terdekat
     "sat_toleransi_pct": 20,       # ±% relatif terhadap sat_rata target
     "cerah_toleransi_pct": 20,     # ±% relatif terhadap cerah_rata target
+    # Lantai absolut [T] (perbaikan T5): ambang sat/cerah = maks(pita relatif, lantai).
+    # Bukti: pita ±20% menyempit sampai < ±1 satuan pada bahan desaturasi (Fern 44/76
+    # shot bersat < 5); deviasi sampling teramati still-vs-rerata-shot = 1,0 satuan sat.
+    # Lantai sat 2,0 = 2x deviasi itu, dan = pita relatif tepat pada sat 10 — hanya
+    # melebarkan pita di wilayah desaturasi. Lantai cerah 5,0 konstruksi analog
+    # (= pita relatif pada cerah 25; ±2% skala penuh 0-255).
+    "sat_lantai_absolut": 2.0,     # [T] satuan signalstats 0-255
+    "cerah_lantai_absolut": 5.0,   # [T] satuan signalstats 0-255
     "komposisi_harus": "sama_atau_setara",
     "skor_komposisi_min_delta": 15,
 }
+
+def versi_skill():
+    """Versi skill dibaca dari berkas VERSION di folder skill (bukan konstanta —
+    perbaikan T9: konstanta basi 3.8.0/3.7.0 tertinggal sesudah naik versi)."""
+    try:
+        return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                 "VERSION")).read().strip()
+    except Exception:
+        return None
+
+# Stempel keluaran (redaksi usulan perbaikan sambungan butir 3e, dari temuan T9):
+# stempel tunggal "diratifikasi user" terbaca seolah SELURUH spesifikasi diratifikasi,
+# padahal ratifikasi D3 hanya mencakup ANGKA TOLERANSI — aturan rute tetap kalibrasi
+# berjalan. Keluaran JSON membawa dua bidang terpisah; tempat yang hanya menampung
+# satu string (judul tabel .md) memakai varian satu baris.
+STEMPEL_TOLERANSI = ("baku kerja — angka toleransi diratifikasi user 2026-12-02 "
+                     "(keputusan D3); tetap dapat direvisi")
+STEMPEL_ATURAN = ("aturan rute: kalibrasi berjalan [T], belum diratifikasi — rute "
+                  "adalah saran; keputusan akhir di gerbang manusia "
+                  "(G-FOOTAGE footage-finder)")
+STEMPEL_SATU_BARIS = ("Spesifikasi saran rute Lapis K [T] — toleransi: baku kerja, "
+                      "diratifikasi user 2026-12-02 (D3); aturan rute: kalibrasi "
+                      "berjalan, belum diratifikasi.")
 
 # ---------- util warna: hex -> Lab (D65) untuk ΔE76 ----------
 
@@ -109,7 +179,7 @@ def ambil_visual_dalam(path):
     for seksi in ("v1", "v2"):
         if seksi not in vd:
             gagal(f"visual.json belum punya seksi '{seksi}' — jalankan ukur_visual.py --lapis semua dulu "
-                  f"(Lapis K-minimal menurunkan keputusan dari v1+v2)")
+                  f"(Lapis K menurunkan keputusan dari v1+v2)")
     if not vd["v1"].get("shot"):
         gagal("seksi v1 tidak berisi daftar shot — visual.json tidak lengkap")
     return vd
@@ -157,6 +227,73 @@ def muat_protokol(path):
         hasil[n] = v
     return hasil, d.get("sumber", path)
 
+def muat_teks_shot(path):
+    """Muat berkas teks shot (JSON): {"sumber": ..., "shot": {"<kunci>":
+    {"klaim_narasi": "..."} atau "<teks langsung>"}}. Kunci = id shot produksi
+    (mode produksi) atau nomor shot acuan / id S<nn> (mode acuan); pencocokan
+    dilakukan pemanggil. Mengembalikan (dict {kunci: teks}, sumber).
+    Tanpa path: ({}, None) — klaim_narasi semua entri null (perilaku lama).
+    Berkas disebut tetapi hilang/rusak/klaim kosong = gagal di awal, mengikuti
+    pola muat_protokol/muat_objek_latar."""
+    if not path:
+        return {}, None
+    d = muat_json(path, "berkas teks shot")
+    mentah = d.get("shot", d)
+    if not isinstance(mentah, dict):
+        gagal("berkas teks shot harus berisi objek 'shot' berisi entri per shot")
+    hasil = {}
+    for k, v in mentah.items():
+        if isinstance(v, str):
+            teks = v
+        elif isinstance(v, dict):
+            teks = v.get("klaim_narasi")
+        else:
+            gagal(f"entri teks shot {k!r} harus string atau objek berkunci klaim_narasi")
+        if not isinstance(teks, str) or not teks.strip():
+            gagal(f"klaim_narasi entri teks shot {k!r} kosong atau bukan string")
+        hasil[str(k)] = teks.strip()
+    return hasil, d.get("sumber", path)
+
+def muat_objek_latar(path_eksplisit, visual_json_path, sebutan="acuan"):
+    """Muat objek-latar.json (keluaran ukur_objek_latar.py, Lapis V3).
+
+    Dicari di folder yang sama dengan visual.json, kecuali path_eksplisit disebut.
+    Mengembalikan (peta_shot, pita_std, sumber_path):
+      peta_shot: {nomor_shot: entri shot objek-latar} atau None bila berkas tidak ada
+      pita_std:  {nomor_shot: {"min","maks","rerata"}} dari std MENTAH per frame
+                 (dihitung dari seksi frame berkas yang sama — bukan ukuran baru)
+      sumber_path: path berkas yang dipakai (None bila tidak ada)
+    Berkas disebut eksplisit tetapi hilang/rusak strukturnya = gagal di awal;
+    berkas bawaan yang tidak ada BUKAN kegagalan (perilaku K-minimal berlaku)."""
+    if path_eksplisit:
+        path = path_eksplisit
+        if not os.path.exists(path):
+            gagal(f"objek-latar.json {sebutan} yang disebut eksplisit tidak ditemukan: {path}")
+    else:
+        path = os.path.join(os.path.dirname(os.path.abspath(visual_json_path)),
+                            "objek-latar.json")
+        if not os.path.exists(path):
+            return None, {}, None
+    d = muat_json(path, f"objek-latar.json {sebutan}")
+    if not isinstance(d, dict) or not isinstance(d.get("shot"), list):
+        gagal(f"{path} tidak punya daftar 'shot' — bukan keluaran ukur_objek_latar.py")
+    peta = {}
+    for e in d["shot"]:
+        if not isinstance(e, dict) or not isinstance(e.get("shot"), int):
+            gagal(f"entri shot pada {path} tidak berbentuk objek bernomor shot — berkas rusak")
+        peta[e["shot"]] = e
+    pita = {}
+    for f in d.get("frame") or []:
+        if not isinstance(f, dict):
+            continue
+        std = (f.get("kedalaman") or {}).get("std")
+        if isinstance(f.get("shot"), int) and isinstance(std, (int, float)):
+            pita.setdefault(f["shot"], []).append(std)
+    pita_std = {n: {"min": round(min(v), 3), "maks": round(max(v), 3),
+                    "rerata": round(sum(v) / len(v), 3)}
+                for n, v in pita.items()}
+    return peta, pita_std, path
+
 # ---------- penurunan ciri per shot acuan ----------
 
 def kelas_kontras(rasio):
@@ -175,8 +312,63 @@ def transisi_masuk(v1, mulai):
     return {"jenis": t["jenis"], "keyakinan": t.get("keyakinan"),
             "sumber": t.get("detail", {}).get("sumber")}
 
-def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol):
-    """Turunkan ciri_spesifikasi + bahan aturan dari satu shot acuan."""
+CAVEAT_OBJEK = ("inventaris dari deteksi Grounding DINO pada frame contoh jatah DINO "
+                "(bawaan 1 frame/shot, ukur_objek_latar.py): jumlah = cacah maksimum "
+                "serentak dalam satu frame; porsi_layar = jumlah luas KOTAK deteksi "
+                "(bukan masker — SAM 2 ditunda), kotak bertumpang tindih dihitung ganda "
+                "sehingga porsi_layar BISA > 1. Satu kotak bisa membawa beberapa label "
+                "dan konten render/UI memancing deteksi semu sepenuh frame — baca "
+                "inventaris ini sebagai sinyal keberadaan + dominasi kasar, bukan "
+                "tutupan layar eksak (uji V3, 2026-12-02).")
+
+STATUS_KEDALAMAN = ("DESKRIPTIF — bukan gerbang lolos/gagal. Pita std mentah bersifat "
+                    "sementara dan berlabel utang kalibrasi: skala std mentah adalah "
+                    "keluaran model per frame dan ambang mentahnya belum dibakukan; "
+                    "indikator datar TIDAK dipakai menilai kandidat (bukti uji V3: "
+                    "hanya 1/15 frame grafis rinci terbaca datar — Depth Anything "
+                    "menggambar relief semu pada grafis). std_ternormalisasi + "
+                    "lapis_jelas sah sebagai pembanding relatif dalam satu video.")
+
+def objek_wajib_dari_v3(v3):
+    """Bangun bidang objek_wajib dari entri shot objek-latar.json (None bila shot
+    tidak punya entri V3). Entri V3 ada tetapi inventaris kosong -> daftar kosong
+    (terukur: tidak ada objek yang lolos ambang deteksi), BUKAN null."""
+    if v3 is None:
+        return None
+    daftar = [{"label": o["label"], "jumlah": o["jumlah"], "porsi_layar": o["porsi_layar"]}
+              for o in (v3.get("objek") or [])]
+    return {"sumber": "objek-latar.json (Lapis V3 — Grounding DINO tiny)",
+            "daftar": daftar, "catatan": CAVEAT_OBJEK}
+
+def latar_dari_v3(v3, pita):
+    """Bangun bidang latar dari entri shot objek-latar.json (None bila shot tidak
+    punya entri V3): jenis Places365 (atau tidak_berlaku) + struktur kedalaman
+    deskriptif. pita = pita std mentah per shot dari muat_objek_latar."""
+    if v3 is None:
+        return None
+    lat = v3.get("latar") or {}
+    teratas = lat.get("places365") or []
+    ked = lat.get("kedalaman") or {}
+    return {
+        "jenis": teratas[0]["label"] if teratas else None,
+        "jenis_skor": teratas[0]["skor"] if teratas else None,
+        "places365_teratas": teratas,
+        "tidak_berlaku": lat.get("tidak_berlaku"),
+        "kedalaman": {
+            "rerata_rentang": ked.get("rerata_rentang"),
+            "rerata_std_ternormalisasi": ked.get("rerata_std_ternormalisasi"),
+            "std_mentah_pita": pita,
+            "datar": ked.get("datar"),
+            "lapis_jelas": ked.get("lapis_jelas"),
+            "status": STATUS_KEDALAMAN,
+        },
+        "sumber": "objek-latar.json (Lapis V3 — Places365 + Depth Anything V2 Small)",
+    }
+
+def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol, v3=None, pita=None):
+    """Turunkan ciri_spesifikasi + bahan aturan dari satu shot acuan.
+    v3/pita: entri shot + pita std mentah dari objek-latar.json (Lapis K-penuh);
+    tanpa keduanya objek_wajib/latar tetap null (perilaku K-minimal)."""
     n = shot_v1["shot"]
     a2 = v2_shot or {}
     label_v2 = a2.get("teknik_dominan")
@@ -220,8 +412,8 @@ def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol):
         "durasi_dtk": round(shot_v1["rentang"][1] - shot_v1["rentang"][0], 2),
         "rentang": shot_v1["rentang"],
         "skala_shot": None,
-        "objek_wajib": None,
-        "latar": None,
+        "objek_wajib": objek_wajib_dari_v3(v3),
+        "latar": latar_dari_v3(v3, pita),
     }
     # variasi label frame v2 di dalam shot (proksi isi terbangun/bergerak parametrik)
     labels = [f["teknik_terdekat"] for f in v2_frames]
@@ -302,10 +494,14 @@ def putuskan(ciri, prot):
         return ("CARI",
                 f"kepadatan tepi {t['kepadatan_tepi']} (tekstur fotografis): pola generik "
                 "yang bisa dipenuhi stok/arsip bergerak", "A5-cari")
-    # A6 — bawaan: pola generik tanpa ciri create yang menonjol
-    return ("CARI",
-            "tidak ada ciri create yang menonjol pada angka v1/v2 shot ini: pola generik — "
-            "dicari dulu; kegagalan pencarian adalah keputusan G-FOOTAGE, bukan di sini", "A6-bawaan")
+    # A6 — bawaan (perbaikan T4): "tidak tahu" TIDAK lagi diterjemahkan menjadi CARI.
+    # Akurasi A6-bawaan lama 1/10 di produksi (9 grafis jatuh ke CARI) — vonis jatuh ke
+    # BELUM-PUTUS: wajib catatan protokol V4 sebelum manusia memutuskan di G-FOOTAGE.
+    return ("BELUM-PUTUS",
+            "tidak ada ciri create yang menonjol pada angka v1/v2 shot ini: pola generik "
+            "tanpa pemicu aturan positif — rute TIDAK diputuskan di lapis ini; wajib "
+            "catatan protokol V4 (bacaan mata terjangkar atas shot ini) sebelum manusia "
+            "memutuskan jalur sumbernya di G-FOOTAGE", "A6-belum-putus")
 
 def buat_brief(ciri, jalur, pola_label):
     ringkas = (f"{jalur} mengikuti pola {pola_label}: palet target "
@@ -313,21 +509,37 @@ def buat_brief(ciri, jalur, pola_label):
                f"{ciri['cerah_rata']}), komposisi {ciri['kelas_komposisi']}, "
                f"cahaya {ciri['kelas_cahaya']}, transisi masuk "
                f"{ciri['transisi_masuk'].get('jenis')}, durasi ±{ciri['durasi_dtk']} dtk.")
-    return {"ringkasan": ringkas,
-            "palet_target": ciri["palet_target"],
-            "kelas_komposisi": ciri["kelas_komposisi"],
-            "kelas_cahaya": ciri["kelas_cahaya"],
-            "transisi_masuk": ciri["transisi_masuk"].get("jenis"),
-            "durasi_target_dtk": ciri["durasi_dtk"],
-            "skala_shot": None,
-            "catatan": "skala/objek/latar menunggu V3 (K-penuh); brief ini hanya dari v1+v2 [T]"}
+    brief = {"ringkasan": ringkas,
+             "palet_target": ciri["palet_target"],
+             "kelas_komposisi": ciri["kelas_komposisi"],
+             "kelas_cahaya": ciri["kelas_cahaya"],
+             "transisi_masuk": ciri["transisi_masuk"].get("jenis"),
+             "durasi_target_dtk": ciri["durasi_dtk"],
+             "skala_shot": None}
+    ow = ciri.get("objek_wajib")
+    if isinstance(ow, dict):
+        brief["objek_wajib"] = [o["label"] for o in ow["daftar"]]
+    lat = ciri.get("latar")
+    if isinstance(lat, dict):
+        brief["latar_jenis"] = lat["jenis"]
+        brief["latar_tidak_berlaku"] = lat["tidak_berlaku"]
+    if isinstance(ow, dict) or isinstance(lat, dict):
+        brief["catatan"] = ("objek/latar dari V3 (K-penuh). skala_shot satu-satunya bidang "
+                            "yang masih null: pengisinya (kandidat model skala shot) antre "
+                            "di paket V5-d; framing wajah tidak tersedia di lintasan ini — "
+                            "tidak dikarang.")
+    else:
+        brief["catatan"] = ("skala/objek/latar menunggu V3 (K-penuh); brief ini hanya "
+                            "dari v1+v2 [T]")
+    return brief
 
-def entri_spesifikasi(shot_produksi, pola_label, ciri, tol, prot):
+def entri_spesifikasi(shot_produksi, pola_label, ciri, tol, prot, klaim=None):
     jalur, alasan, aturan = putuskan(ciri, prot)
     ciri_keluar = {k: v for k, v in ciri.items() if not k.startswith("_")}
     return {
         "shot_produksi": shot_produksi,
         "pola_acuan": pola_label,
+        "klaim_narasi": klaim,
         "ciri_spesifikasi": ciri_keluar,
         "jalur_rekomendasi": jalur,
         "alasan": alasan,
@@ -335,9 +547,12 @@ def entri_spesifikasi(shot_produksi, pola_label, ciri, tol, prot):
         "toleransi": {"jarak_palet_maks": tol["jarak_palet_maks"],
                       "sat_toleransi_pct": tol["sat_toleransi_pct"],
                       "cerah_toleransi_pct": tol["cerah_toleransi_pct"],
+                      "sat_lantai_absolut": tol["sat_lantai_absolut"],
+                      "cerah_lantai_absolut": tol["cerah_lantai_absolut"],
                       "komposisi_harus": tol["komposisi_harus"]},
         "brief_create": buat_brief(ciri, jalur, pola_label) if jalur in JALUR_CREATE else None,
-        "status": "baku kerja — diratifikasi user 2026-12-02",
+        "toleransi_status": STEMPEL_TOLERANSI,
+        "aturan_status": STEMPEL_ATURAN,
     }
 
 # ---------- pencocokan pola untuk mode produksi ----------
@@ -382,6 +597,59 @@ def komposisi_setara(target, kandidat):
         return True
     return any(target in g and kandidat in g for g in SETARA)
 
+def cek_objek_kandidat(a, e, nomor_shot_kandidat):
+    """Cek kehadiran objek wajib spesifikasi pada inventaris objek kandidat (V3).
+
+    Mengembalikan (periksa_tambahan, ringkasan). Tiga keadaan:
+    - spesifikasi tanpa objek_wajib -> tidak berlaku (bukan kegagalan, bukan lolos);
+    - data objek kandidat tidak ada / inventarisnya null -> DILEWATI, dicatat
+      dilewati (BUKAN dianggap lolos), tanpa entri periksa;
+    - data ada -> satu entri periksa per objek wajib; yang hilang ber-lolos False
+      dan disebut namanya di alasan_gagal oleh pemanggil."""
+    ow = e["ciri_spesifikasi"].get("objek_wajib")
+    if not isinstance(ow, dict) or not ow.get("daftar"):
+        return [], {"status": "tidak_berlaku",
+                    "catatan": "entri spesifikasi ini tidak memuat objek_wajib "
+                               "(spesifikasi K-minimal atau shot tanpa data V3) — "
+                               "tidak ada cek objek untuk shot ini"}
+    if a.objek_latar:
+        path = a.objek_latar
+        if not os.path.exists(path):
+            gagal(f"objek-latar.json kandidat yang disebut eksplisit tidak ditemukan: {path}")
+    else:
+        path = os.path.join(os.path.dirname(os.path.abspath(a.cek)), "objek-latar.json")
+        if not os.path.exists(path):
+            return [], {"status": "dilewati",
+                        "catatan": "objek-latar.json kandidat tidak ada di folder "
+                                   "kandidat — cek objek DILEWATI (bukan dianggap lolos); "
+                                   "jalankan ukur_objek_latar.py pada kandidat untuk "
+                                   "mengaktifkannya"}
+    peta, _pita, _sumber = muat_objek_latar(path, a.cek, sebutan="kandidat")
+    entri_k = peta.get(nomor_shot_kandidat) if peta else None
+    if entri_k is None and peta:
+        entri_k = peta[sorted(peta)[0]]
+    inv = (entri_k or {}).get("objek")
+    if not inv:
+        return [], {"status": "dilewati", "sumber": path,
+                    "catatan": "entri shot kandidat di objek-latar.json tidak memuat "
+                               "inventaris objek (objek null/kosong — frame tidak "
+                               "termasuk jatah DINO atau tak ada deteksi) — cek objek "
+                               "DILEWATI (bukan dianggap lolos)"}
+    label_k = {o["label"] for o in inv}
+    periksa, hilang = [], []
+    for o in ow["daftar"]:
+        hadir = o["label"] in label_k
+        periksa.append({"ciri": f"objek_wajib:{o['label']}",
+                        "target": {"jumlah": o["jumlah"], "porsi_layar": o["porsi_layar"]},
+                        "kandidat": "hadir" if hadir else "tidak hadir",
+                        "selisih": None,
+                        "ambang": "objek wajib hadir pada inventaris objek kandidat (V3)",
+                        "lolos": hadir})
+        if not hadir:
+            hilang.append(o["label"])
+    return periksa, {"status": "dijalankan", "sumber": path,
+                     "inventaris_kandidat": sorted(label_k), "objek_hilang": hilang}
+
 def mode_cek(a):
     spec = muat_json(a.spec, "berkas spesifikasi")
     entri = [e for e in spec.get("spesifikasi", []) if e.get("shot_produksi") == a.untuk]
@@ -396,36 +664,136 @@ def mode_cek(a):
                             "yang berlaku brief_create-nya"}
         keluarkan(hasil, a.out)
         return
+    if e["jalur_rekomendasi"] == "BELUM-PUTUS":
+        hasil = {"shot_produksi": a.untuk, "jalur_rekomendasi": "BELUM-PUTUS",
+                 "vonis": "TIDAK BERLAKU",
+                 "catatan": "jalur shot ini BELUM-PUTUS (aturan A6-belum-putus): rute sumber "
+                            "belum diputuskan — wajib catatan protokol V4 atas shot ini dan "
+                            "keputusan manusia di G-FOOTAGE sebelum kandidat footage dinilai",
+                 "toleransi_status": STEMPEL_TOLERANSI,
+                 "aturan_status": STEMPEL_ATURAN}
+        keluarkan(hasil, a.out)
+        return
     vd = ambil_visual_dalam(a.cek)
     kv1 = vd["v1"]["shot"][0]
     kv2 = (vd["v2"].get("shot") or [{}])[0]
     c = e["ciri_spesifikasi"]; tol = e["toleransi"]
+    # (a) kedalaman contoh kandidat WAJIB sama dengan kedalaman acuan spesifikasi (T5):
+    # angka dari kedalaman berbeda tidak terbandingkan (label komposisi + rerata bergeser).
+    ked_ref = (spec.get("sumber_acuan") or {}).get("kedalaman_acuan")
+    ked_kand = vd.get("kedalaman")
+    info_kedalaman = {"acuan": ked_ref, "kandidat": ked_kand}
+    if ked_ref and ked_kand and ked_ref != ked_kand:
+        pesan = (f"kedalaman contoh kandidat ({ked_kand}) != kedalaman acuan spesifikasi "
+                 f"({ked_ref}) — kandidat dan acuan wajib diukur pada kedalaman yang sama; "
+                 f"ukur ulang kandidat dengan --kedalaman {ked_ref} (perbaikan T5)")
+        hasil = {"shot_produksi": a.untuk, "pola_acuan": e["pola_acuan"],
+                 "jalur_rekomendasi": e["jalur_rekomendasi"],
+                 "kandidat_visual_json": a.cek, "vonis": "DITOLAK",
+                 "kedalaman": info_kedalaman, "alasan_gagal": [pesan],
+                 "toleransi_status": STEMPEL_TOLERANSI,
+                 "aturan_status": STEMPEL_ATURAN}
+        keluarkan(hasil, a.out)
+        gagal(pesan)
+    if not ked_ref or not ked_kand:
+        info_kedalaman["catatan"] = ("kedalaman acuan/kandidat tidak tercatat di salah satu "
+                                     "berkas — pemeriksaan kesamaan kedalaman dilewati, dicatat")
+    # target nilai: ciri shot pola (bawaan) atau jangkar nada video acuan (--target jangkar)
+    mode_target = getattr(a, "target", "shot") or "shot"
+    jangkar = None
+    if mode_target == "jangkar":
+        path_ref = (spec.get("sumber_acuan") or {}).get("visual_json")
+        if not path_ref or not os.path.exists(path_ref):
+            gagal(f"--target jangkar butuh visual.json acuan dari spesifikasi "
+                  f"(sumber_acuan.visual_json = {path_ref!r}) — berkas tidak ditemukan; "
+                  "terbitkan ulang spesifikasi atau pakai --target shot")
+        vd_ref = ambil_visual_dalam(path_ref)
+        shots_ref = vd_ref["v1"]["shot"]
+        def median(vals):
+            vals = sorted(v for v in vals if v is not None)
+            if not vals:
+                return None
+            m = len(vals) // 2
+            return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2.0
+        palet_j = [p["hex"] for p in (vd_ref["v1"].get("agregat", {}).get("palet") or [])[:3]]
+        if not palet_j:
+            gagal("visual.json acuan tidak punya palet agregat — --target jangkar tidak bisa dihitung")
+        jangkar = {"palet": palet_j,
+                   "sat_median": median([s["sat_rata"] for s in shots_ref]),
+                   "cerah_median": median([s["cerah_rata"] for s in shots_ref]),
+                   "sumber": path_ref}
+        target_palet = palet_j
+        target_sat = jangkar["sat_median"]; target_cerah = jangkar["cerah_median"]
+    else:
+        target_palet = c["palet_target"]; target_sat = c["sat_rata"]; target_cerah = c["cerah_rata"]
     periksa = []
     # palet: ΔE76 warna dominan kandidat ke warna target terdekat
     dom_k = kv1["palet"][0]["hex"]
-    jarak = min(delta_e76(dom_k, h) for h in c["palet_target"])
-    periksa.append({"ciri": "jarak_palet", "target": c["palet_target"], "kandidat": dom_k,
+    jarak = min(delta_e76(dom_k, h) for h in target_palet)
+    periksa.append({"ciri": "jarak_palet", "target": target_palet, "kandidat": dom_k,
                     "selisih": round(jarak, 2), "ambang": tol["jarak_palet_maks"],
+                    "gerbang": True,
                     "lolos": jarak <= tol["jarak_palet_maks"]})
+    # sat/cerah: ambang = maks(pita relatif, lantai absolut [T]) — perbaikan T5
+    lantai = {"sat_rata": tol.get("sat_lantai_absolut", TOLERANSI_BAWAAN["sat_lantai_absolut"]),
+              "cerah_rata": tol.get("cerah_lantai_absolut", TOLERANSI_BAWAAN["cerah_lantai_absolut"])}
+    nilai_target = {"sat_rata": target_sat, "cerah_rata": target_cerah}
     for ciri_nama, kunci_tol in (("sat_rata", "sat_toleransi_pct"), ("cerah_rata", "cerah_toleransi_pct")):
-        target = c[ciri_nama]; kand = kv1[ciri_nama]
-        batas = abs(target) * tol[kunci_tol] / 100.0
+        target = nilai_target[ciri_nama]; kand = kv1[ciri_nama]
+        relatif = abs(target) * tol[kunci_tol] / 100.0
+        batas = max(relatif, lantai[ciri_nama])
         periksa.append({"ciri": ciri_nama, "target": target, "kandidat": kand,
-                        "selisih": round(abs(kand - target), 2), "ambang": round(batas, 2),
+                        "selisih": round(abs(kand - target), 2),
+                        "ambang": round(batas, 2), "ambang_relatif": round(relatif, 2),
+                        "lantai_absolut": lantai[ciri_nama], "gerbang": True,
                         "lolos": abs(kand - target) <= batas})
-    setara = komposisi_setara(c["kelas_komposisi"], kv2.get("teknik_dominan"))
-    periksa.append({"ciri": "kelas_komposisi", "target": c["kelas_komposisi"],
-                    "kandidat": kv2.get("teknik_dominan"), "selisih": None,
-                    "ambang": tol["komposisi_harus"], "lolos": bool(setara)})
-    gagal_ciri = [p["ciri"] for p in periksa if not p["lolos"]]
+    # kelas komposisi: PERINGATAN, bukan gerbang (perbaikan T5 — label berayun antar
+    # kedalaman ukur; di produksi berkas identik pernah GAGAL oleh ciri ini)
+    peringatan = []
+    if mode_target == "jangkar":
+        periksa.append({"ciri": "kelas_komposisi", "target": None,
+                        "kandidat": kv2.get("teknik_dominan"), "selisih": None,
+                        "ambang": "tidak dinilai pada mode --target jangkar (jangkar hanya "
+                                  "menambatkan nada: palet/sat/cerah)",
+                        "gerbang": False, "lolos": None})
+    else:
+        setara = komposisi_setara(c["kelas_komposisi"], kv2.get("teknik_dominan"))
+        periksa.append({"ciri": "kelas_komposisi", "target": c["kelas_komposisi"],
+                        "kandidat": kv2.get("teknik_dominan"), "selisih": None,
+                        "ambang": tol["komposisi_harus"], "gerbang": False,
+                        "lolos": bool(setara) if setara is not None else None})
+        if setara is not True:
+            peringatan.append(
+                f"kelas komposisi kandidat ({kv2.get('teknik_dominan')}) tidak sama/setara "
+                f"dengan target ({c['kelas_komposisi']}) — sejak perbaikan T5 ini PERINGATAN, "
+                "bukan kegagalan: label komposisi berayun antar kedalaman ukur")
+    # cek objek wajib (K-penuh): hanya berjalan bila spesifikasi memuat objek_wajib
+    # DAN data objek kandidat tersedia; selain itu tercatat dilewati/tidak berlaku.
+    tambahan, ringkasan_objek = cek_objek_kandidat(a, e, kv1["shot"])
+    periksa.extend(tambahan)
+    gagal_ciri = [p["ciri"] for p in periksa if p.get("gerbang", True) and p["lolos"] is False]
+    alasan = []
+    for g in gagal_ciri:
+        if g.startswith("objek_wajib:"):
+            alasan.append(f"objek wajib '{g.split(':', 1)[1]}' tidak hadir pada "
+                          "inventaris objek kandidat — kandidat kehilangan objek "
+                          "yang diwajibkan pola acuan")
+        else:
+            alasan.append(f"ciri {g} meleset dari ambang terukur (lihat periksa)")
     hasil = {"shot_produksi": a.untuk, "pola_acuan": e["pola_acuan"],
              "jalur_rekomendasi": e["jalur_rekomendasi"],
              "kandidat_visual_json": a.cek,
+             "mode_target": mode_target,
+             "kedalaman": info_kedalaman,
              "vonis": "LOLOS" if not gagal_ciri else "GAGAL",
              "periksa": periksa,
-             "alasan_gagal": ([f"ciri {g} meleset dari ambang terukur (lihat periksa)"
-                               for g in gagal_ciri] if gagal_ciri else []),
-             "status": "baku kerja — diratifikasi user 2026-12-02"}
+             "peringatan": peringatan,
+             "cek_objek": ringkasan_objek,
+             "alasan_gagal": alasan,
+             "toleransi_status": STEMPEL_TOLERANSI,
+             "aturan_status": STEMPEL_ATURAN}
+    if jangkar:
+        hasil["jangkar"] = jangkar
     keluarkan(hasil, a.out)
 
 def keluarkan(hasil, out):
@@ -443,6 +811,8 @@ def mode_buat(a):
     vd = ambil_visual_dalam(a.visual_json)
     tol, sumber_tol = muat_toleransi(a.toleransi)
     protokol, sumber_prot = muat_protokol(a.protokol)
+    teks_shot, sumber_teks = muat_teks_shot(a.teks_shot)
+    peta_v3, pita_v3, sumber_v3 = muat_objek_latar(a.objek_latar, a.visual_json)
     v2_shot = {s["shot"]: s for s in vd["v2"].get("shot", [])}
     v2_frame = {}
     for f in vd["v2"].get("frame", []):
@@ -451,7 +821,8 @@ def mode_buat(a):
     semua = []
     for s in vd["v1"]["shot"]:
         n = s["shot"]
-        c = ciri_shot(vd, s, v2_shot.get(n), v2_frame.get(n, []), protokol.get(n), tol)
+        c = ciri_shot(vd, s, v2_shot.get(n), v2_frame.get(n, []), protokol.get(n), tol,
+                      v3=(peta_v3 or {}).get(n), pita=pita_v3.get(n))
         semua.append((n, c, s))
     peta = {n: c for n, c, _ in semua}
     entri = []
@@ -484,7 +855,8 @@ def mode_buat(a):
             c = peta[n_pola]
             rentang = next(s["rentang"] for n2, _, s in semua if n2 == n_pola)
             label = f"shot {n_pola} ({judul}, {rentang[0]:.1f}–{rentang[1]:.1f} dtk)"
-            e = entri_spesifikasi(sid, label, c, tol, protokol.get(n_pola))
+            klaim = teks_shot.get(sid) or teks_shot.get(str(n_pola))
+            e = entri_spesifikasi(sid, label, c, tol, protokol.get(n_pola), klaim=klaim)
             e["pencocokan_pola"] = cara
             # niat gerak parametrik dari naskah menimpa BUAT -> ANIMATE (aturan produksi, dicatat)
             teks = ((b.get("deskripsi") or "") + " " + (b.get("niat_visual") or "")).lower()
@@ -498,16 +870,38 @@ def mode_buat(a):
     else:
         for n, c, s in semua:
             label = f"shot {n} ({judul}, {s['rentang'][0]:.1f}–{s['rentang'][1]:.1f} dtk)"
-            entri.append(entri_spesifikasi(f"S{n:02d}", label, c, tol, protokol.get(n)))
-    catatan = [
-        "Lapis K-minimal: spesifikasi hanya dari v1+v2 — objek_wajib, latar, dan skala_shot "
-        "bernilai null (menunggu V3/K-penuh), bukan dikarang.",
-        f"Toleransi dari {sumber_tol}; angka toleransi baku kerja — diratifikasi user "
-        "2026-12-02 (keputusan D3), tetap dapat direvisi.",
-    ]
-    if "v3" in vd:
-        catatan.append("visual.json acuan punya seksi v3, tetapi K-minimal belum mengkonsumsinya "
-                       "(itu wilayah K-penuh).")
+            klaim = teks_shot.get(f"S{n:02d}") or teks_shot.get(str(n))
+            entri.append(entri_spesifikasi(f"S{n:02d}", label, c, tol, protokol.get(n),
+                                           klaim=klaim))
+    if sumber_v3:
+        tanpa_v3 = [n for n, _c, _s in semua if n not in peta_v3]
+        catatan = [
+            "Lapis K-penuh: objek_wajib + latar TERISI dari objek-latar.json Lapis V3 "
+            f"({sumber_v3}) — inventaris objek Grounding DINO + jenis latar Places365 + "
+            "struktur kedalaman Depth Anything (deskriptif, bukan gerbang; indikator "
+            "datar berutang kalibrasi — lihat status pada bidang latar.kedalaman).",
+            "skala_shot adalah satu-satunya bidang yang masih null: pengisinya (kandidat "
+            "model skala shot aslakey/shot_scale) antre di paket V5-d dan framing wajah "
+            "tidak tersedia di lintasan ini — tidak dikarang.",
+        ]
+        if tanpa_v3:
+            catatan.append(f"{len(tanpa_v3)} shot acuan tidak punya entri di "
+                           f"objek-latar.json (shot {tanpa_v3[:10]}) — objek_wajib/latar "
+                           "shot itu tetap null, bukan dikarang.")
+    else:
+        catatan = [
+            "Lapis K-minimal: spesifikasi hanya dari v1+v2 — objek_wajib, latar, dan "
+            "skala_shot bernilai null (menunggu jalan ukur_objek_latar.py / K-penuh), "
+            "bukan dikarang.",
+        ]
+    catatan.append(f"Toleransi dari {sumber_tol}; angka toleransi baku kerja — "
+                   "diratifikasi user 2026-12-02 (keputusan D3), tetap dapat direvisi.")
+    if sumber_teks:
+        terisi_klaim = sum(1 for e in entri if e.get("klaim_narasi"))
+        catatan.append(f"klaim_narasi terisi dari berkas teks shot ({sumber_teks}) pada "
+                       f"{terisi_klaim}/{len(entri)} entri; entri lain null. Klaim adalah "
+                       "teks manusia untuk gerbang relevansi G-FOOTAGE (footage-finder) — "
+                       "lapis ini tidak menilai kecocokan klaim dengan gambar (T3).")
     if sumber_prot:
         catatan.append(f"Catatan protokol V4 dipakai dari: {sumber_prot} — kelas komposisi "
                        "protokol mengalahkan label v2 pada shot yang tercatat.")
@@ -516,9 +910,10 @@ def mode_buat(a):
                        "penanda diagram = vonis v1 (keduanya punya salah kenal yang dikenal — "
                        "lihat uji V2/V4).")
     hasil = {
-        "lapis": "K-minimal",
-        "versi_skill": "3.6.0",
-        "status": "baku kerja — diratifikasi user 2026-12-02",
+        "lapis": "K-penuh" if sumber_v3 else "K-minimal",
+        "versi_skill": versi_skill(),
+        "toleransi_status": STEMPEL_TOLERANSI,
+        "aturan_status": STEMPEL_ATURAN,
         "sumber_acuan": {"visual_json": a.visual_json, "judul": judul,
                          "jumlah_shot_acuan": len(semua),
                          "kedalaman_acuan": vd.get("kedalaman")},
@@ -531,18 +926,29 @@ def mode_buat(a):
         f.write("\n")
     # tabel baca di samping JSON (untuk G-FOOTAGE)
     md = os.path.splitext(a.out)[0] + ".md"
+    nama_lapis = "K-penuh" if sumber_v3 else "K-minimal"
     with open(md, "w") as f:
-        f.write(f"# Spesifikasi Keputusan Sumber — {judul} (Lapis K-minimal — baku kerja, diratifikasi user 2026-12-02)\n\n")
+        f.write(f"# Spesifikasi Keputusan Sumber — {judul} (Lapis {nama_lapis})\n\n")
+        f.write(STEMPEL_SATU_BARIS + "\n\n")
         f.write("Keluaran `keputusan_sumber.py` — dasar vonis G-FOOTAGE (footage-finder) "
                 "dan brief create (video-creator). Angka lengkap per shot ada di berkas JSON "
                 "sebelahnya; tabel ini ringkasannya.\n\n")
-        f.write("| Shot | Pola acuan | Jalur | Transisi masuk | Palet target | Komposisi | Alasan |\n")
-        f.write("|---|---|---|---|---|---|---|\n")
+        f.write("| Shot | Pola acuan | Jalur | Transisi masuk | Palet target | Komposisi | Objek wajib | Latar | Alasan |\n")
+        f.write("|---|---|---|---|---|---|---|---|---|\n")
         for e in entri:
             c = e["ciri_spesifikasi"]
+            ow = c.get("objek_wajib")
+            ow_teks = (", ".join(o["label"] for o in ow["daftar"])
+                       if isinstance(ow, dict) else "—")
+            lat = c.get("latar")
+            if isinstance(lat, dict):
+                lat_teks = lat["jenis"] or (f"tidak berlaku ({lat['tidak_berlaku']})"
+                                            if lat["tidak_berlaku"] else "—")
+            else:
+                lat_teks = "—"
             f.write(f"| {e['shot_produksi']} | {e['pola_acuan']} | {e['jalur_rekomendasi']} | "
                     f"{c['transisi_masuk'].get('jenis')} | {', '.join(c['palet_target'])} | "
-                    f"{c['kelas_komposisi']} | {e['alasan']} |\n")
+                    f"{c['kelas_komposisi']} | {ow_teks} | {lat_teks} | {e['alasan']} |\n")
         f.write("\nCatatan:\n\n")
         for ctn in catatan:
             f.write(f"- {ctn}\n")
@@ -554,11 +960,21 @@ def main():
     ap.add_argument("--out", help="berkas spesifikasi keluaran (mode buat) / hasil cek (mode cek, opsional)")
     ap.add_argument("--shot", help="daftar shot produksi CSV (mode produksi)")
     ap.add_argument("--protokol", help="catatan protokol V4 (JSON per shot)")
+    ap.add_argument("--objek-latar", help="objek-latar.json Lapis V3 (mode buat: milik acuan; "
+                                          "mode cek: milik kandidat). Bawaan: dicari di folder "
+                                          "visual.json yang bersangkutan")
+    ap.add_argument("--teks-shot", help="berkas teks shot JSON {shot: {kunci: {klaim_narasi}}} "
+                                        "(mode buat): mengisi bidang klaim_narasi entri "
+                                        "spesifikasi; tanpa berkas ini bidang itu null")
     ap.add_argument("--toleransi", help="berkas toleransi JSON penimpa bawaan")
     ap.add_argument("--judul", help="label karya acuan untuk kolom pola_acuan")
     ap.add_argument("--spec", help="berkas spesifikasi (mode cek)")
     ap.add_argument("--cek", help="visual.json kandidat yang dicek (mode cek)")
     ap.add_argument("--untuk", help="id shot_produksi yang dicek (mode cek)")
+    ap.add_argument("--target", choices=["shot", "jangkar"], default="shot",
+                    help="mode cek: target nada kandidat — 'shot' (bawaan: ciri shot pola "
+                         "acuan) atau 'jangkar' (palet agregat + median sat/cerah video "
+                         "acuan; untuk shot pencilan)")
     a = ap.parse_args()
     if a.cek or a.spec:
         if not (a.spec and a.cek and a.untuk):
