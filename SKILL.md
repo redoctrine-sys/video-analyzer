@@ -116,10 +116,14 @@ analisis — itu karangan.**
 
 ### Tahap 0 — Ingest & metadata
 
-- Input: URL (YouTube/TikTok/IG/X/apa pun yang didukung yt-dlp) atau
-  file lokal (.mp4/.mov/.webm/dll).
-- URL → unduh dengan `yt-dlp` sekalian subtitle-nya (manual dulu, baru
-  auto-caption). File lokal → pakai apa adanya.
+- Input: file lokal (.mp4/.mov/.webm/dll) — jalur utama — atau URL
+  (YouTube/TikTok/IG/X/apa pun yang didukung yt-dlp).
+- URL → unduh dengan `yt-dlp` (Unlicense) sekalian subtitle-nya
+  (manual dulu, baru auto-caption) — **hanya dengan izin user**:
+  mengunduh bukan langkah default; minta persetujuan user untuk
+  URL itu sebelum unduhan pertama, dan hormati hak serta syarat
+  sumbernya. Tanpa izin, berhenti dan minta berkas lokalnya.
+  File lokal → pakai apa adanya.
 - `ffprobe`: durasi, resolusi, fps, codec, ada/tidaknya trek audio.
   Catat sebagai `[TERBUKTI-METADATA]`.
 - Buat folder kerja per video: `frames/`, `frames/times.txt`,
@@ -136,18 +140,27 @@ analisis — itu karangan.**
   yang kurang. Bukti jalan pertama (2026-12-02): video referensi
   Fern "How a Pilot Hijacked a Plane" (716 dtk) → 75 cut, 75 frame
   sesudah dedup, 5 grid; dua kali jalan menghasilkan berkas teks yang
-  identik. Pengukuran audio pendampingnya ada di skill audio-analyzer
+  identik. Opsi `--detector ffmpeg|scenedetect`: `ffmpeg` adalah
+  baku (keluaran mode ini tidak berubah); `scenedetect` memakai
+  PySceneDetect (BSD-3-Clause) ContentDetector dengan format
+  keluaran yang sama — angka cut boleh berbeda, dan skrip gagal
+  di awal dengan pesan jelas bila pustakanya belum terpasang.
+  Pengukuran audio pendampingnya ada di skill audio-analyzer
   (`scripts/ukur_audio.py`).
 
 ### Tahap 1 — Deteksi adegan & sampling frame (berbasis tool)
 
 Urutan preferensi:
 
-1. **PySceneDetect** (content-aware) → daftar adegan dengan timecode
-   presisi + frame representatif per adegan.
-2. **ffmpeg scene-select** (`select='gt(scene,0.4)'`) → frame di setiap
-   perubahan adegan + `pts_time` tiap frame sebagai peta frame→waktu.
-3. **Fallback interval** untuk video statis/talking-head (deteksi adegan
+1. **Mesin ukur resmi** `scripts/ukur_video.py` dengan salah satu
+   detektor: `--detector ffmpeg` (baku — ffmpeg scene-select →
+   daftar cut + `pts_time` tiap frame sebagai peta frame→waktu;
+   keluaran mode ini tidak berubah) atau `--detector scenedetect`
+   (PySceneDetect ContentDetector, content-aware → daftar adegan
+   dengan timecode presisi; format keluaran sama, angka cut boleh
+   berbeda; butuh paket `scenedetect` terpasang — skrip gagal di
+   awal bila tidak ada).
+2. **Fallback interval** untuk video statis/talking-head (deteksi adegan
    hampir kosong): sampling berkala (default 5–10 detik) — dan labeli
    resolusinya di laporan.
 
@@ -211,6 +224,13 @@ panjang SEBELUM membaca frame — spesifikasi penuh di
 2. Tidak ada caption → ASR lokal: **faster-whisper** (word-level
    timestamps) atau **whisper.cpp** (on-device, tanpa API key).
    Labeli sumbernya: manual / auto-caption / ASR + modelnya.
+   **Mesin transkrip resmi:** `scripts/transkrip_video.py <media>
+   [--out transkrip.txt] [--model base] [--language id]` —
+   faster-whisper (SYSTRAN, MIT) menulis `transkrip.txt` berisi
+   baris `[MM:SS] teks` per segmen + blok ringkasan berkomentar
+   `#` (jumlah kata, WPM kasar) — format yang dikonsumsi
+   script-analyzer dan `ukur_audio.py` audio-analyzer. whisper.cpp
+   tetap alternatif on-device bila faster-whisper tidak tersedia.
 3. Verifikasi: spot-check 3 titik terhadap audio; catat salah dengar;
    catat celah (rentang waktu tanpa baris) dan baris non-ucapan
    (mis. `[musik]`) — baris musik dihitung, bukan dibuang: rasionya
@@ -446,6 +466,22 @@ dieksekusi, bukan kesan.
 5. Tutup dengan temuan kunci, celah, daftar sumber. Verifikasi file
    tertulis di disk (ukuran/jumlah kata) sebelum mengklaim selesai.
 
+## Serapan alat open-source (alat, bukan donor metode)
+
+Alat berikut dipakai sebagai dependensi yang dijalankan — kodenya
+tidak disalin ke skill ini (donor metode tercatat di pembuka dan
+di `references/kandidat-sintesis.md`):
+
+- **PySceneDetect** (Breakthrough, BSD-3-Clause) — **DISERAP
+  sebagai alat**: detektor adegan opsional `ukur_video.py
+  --detector scenedetect` (ContentDetector); mode ffmpeg tetap
+  baku dan keluarannya tidak berubah.
+- **faster-whisper** (SYSTRAN, MIT) — **DISERAP sebagai alat**:
+  mesin transkrip Tahap 2, `scripts/transkrip_video.py`.
+- **yt-dlp** (Unlicense) — **DISERAP sebagai alat**: unduh intake
+  Tahap 0 untuk masukan URL — hanya dengan izin user, bukan
+  langkah default (lihat Tahap 0).
+
 ## Hubungan dengan skill lain
 
 - **video-scene-deconstructor** — donor lapis (6) + (8); skill ini
@@ -478,7 +514,7 @@ dieksekusi, bukan kesan.
   membedah video acuan/orang, QA menilai klip kita sebelum rilis.
 - **transcribe-recordings** — mesin transkrip chunked untuk rekaman
   panjang; pakai bila Tahap 2 butuh resume per potongan.
-- **story-and-shots / pembentuk-naskah (script-forge)** — konsumen
+- **story-and-shots / script-forge** — konsumen
   hasil analisis: temuan storyline/naskah/dialog dari sini adalah
   bahan baku golden rules dan penulisan naskah baru.
 - **review_kontinuitas** — pelengkap saat frame hasil generate perlu

@@ -4,10 +4,13 @@
 Dipanen dari pipeline ukur produksi Fern (2026-12-02, terbukti pada 3 video) dan dibersihkan dari bagian unduh/transkrip:
 bahan masuk adalah berkas video LOKAL. Semua timestamp berasal dari tool (ffprobe/ffmpeg), tidak pernah dari pembacaan model.
 
-Pakai: python3 -I ukur_video.py <video> --out <folder-kerja> [--threshold 0.35] [--max-frames 130]
+Pakai: python3 -I ukur_video.py <video> --out <folder-kerja> [--threshold 0.35] [--max-frames 130] [--detector ffmpeg|scenedetect]
 Menghasilkan di <folder-kerja>: meta.txt · scenes.csv · pacing.txt · frames/frame_XXXX.jpg + frames/times.txt · grids/grid_XX.jpg
 Butuh: ffmpeg/ffprobe di PATH; Python 3 dengan Pillow + imagehash (pip install Pillow imagehash).
 Skrip memeriksa semua prasyarat itu di AWAL dan berhenti dengan pesan jelas bila ada yang kurang.
+Mode --detector scenedetect memakai PySceneDetect (BSD-3-Clause) ContentDetector (ambang 27,0, skala HSV 0–255):
+format keluaran sama dengan mode ffmpeg, tetapi angka cut boleh berbeda. PySceneDetect OPSIONAL —
+hanya diperiksa (dan dituntut terpasang) bila mode itu dipilih; mode ffmpeg adalah baku dan keluarannya tidak berubah.
 Keluaran teks (meta/pacing/scenes/times) deterministik: dua kali jalan pada berkas yang sama menghasilkan berkas yang sama.
 """
 import argparse, json, math, os, re, shutil, statistics, subprocess, sys
@@ -15,11 +18,26 @@ import argparse, json, math, os, re, shutil, statistics, subprocess, sys
 def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
+SD_THRESHOLD = 27.0  # ambang ContentDetector PySceneDetect (skala HSV 0-255; nilai default pustaka)
+
+def detect_cuts_scenedetect(video, dur):
+    """Daftar waktu cut dari PySceneDetect ContentDetector — format sama dengan jalur ffmpeg."""
+    from scenedetect import SceneManager, open_video
+    from scenedetect.detectors import ContentDetector
+    vid = open_video(video)
+    sm = SceneManager()
+    sm.add_detector(ContentDetector(threshold=SD_THRESHOLD))
+    sm.detect_scenes(vid)
+    starts = [start.seconds for start, _end in sm.get_scene_list()]
+    return sorted(set(round(c, 2) for c in starts[1:] if 0.05 < c < dur - 0.05))
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video"); ap.add_argument("--out", required=True)
     ap.add_argument("--threshold", type=float, default=0.35, help="ambang deteksi adegan ffmpeg (default 0,35 — nilai terbukti pipeline Fern)")
     ap.add_argument("--max-frames", type=int, default=130)
+    ap.add_argument("--detector", choices=["ffmpeg", "scenedetect"], default="ffmpeg",
+                    help="mesin deteksi adegan: ffmpeg = baku (keluaran tidak berubah); scenedetect = PySceneDetect ContentDetector (opsional, format sama, angka cut boleh beda)")
     a = ap.parse_args()
     video = os.path.abspath(a.video)
     if not os.path.exists(video):
@@ -33,6 +51,11 @@ def main():
         from PIL import Image  # noqa: F401
     except ImportError as e:
         print("GAGAL: butuh Pillow + imagehash (pip install Pillow imagehash):", e, file=sys.stderr); sys.exit(2)
+    if a.detector == "scenedetect":
+        try:
+            import scenedetect  # noqa: F401
+        except ImportError as e:
+            print("GAGAL: mode --detector scenedetect butuh PySceneDetect (pip install scenedetect):", e, file=sys.stderr); sys.exit(2)
     WORK = a.out; FRAMES = os.path.join(WORK, "frames"); GRIDS = os.path.join(WORK, "grids")
     os.makedirs(FRAMES, exist_ok=True); os.makedirs(GRIDS, exist_ok=True)
     TH = a.threshold
@@ -46,19 +69,24 @@ def main():
     with open(os.path.join(WORK, "meta.txt"), "w") as f:
         f.write(f"file: {os.path.basename(video)}\nduration_s: {dur:.2f}\n"
                 f"resolution: {vstream['width']}x{vstream['height']}\nfps: {vstream['r_frame_rate']}\n"
-                f"codec: {vstream['codec_name']}\nscene_threshold: {TH}\n")
+                f"codec: {vstream['codec_name']}\nscene_threshold: {SD_THRESHOLD if a.detector == 'scenedetect' else TH}\n")
+        if a.detector == "scenedetect":
+            f.write("detector: scenedetect (PySceneDetect ContentDetector)\n")
     print(f"meta ok: {dur:.0f}s | {vstream['width']}x{vstream['height']}")
 
     # ---------- deteksi adegan -> cuts ----------
-    raw = os.path.join(WORK, "cuts_raw.txt")
-    run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video,
-         "-vf", f"select='gt(scene,{TH})',metadata=print:file={raw}", "-an", "-f", "null", "-"])
-    cuts = []
-    if os.path.exists(raw):
-        for line in open(raw):
-            m = re.search(r"pts_time:([0-9.]+)", line)
-            if m: cuts.append(float(m.group(1)))
-    cuts = sorted(set(round(c, 2) for c in cuts if 0.05 < c < dur - 0.05))
+    if a.detector == "scenedetect":
+        cuts = detect_cuts_scenedetect(video, dur)
+    else:
+        raw = os.path.join(WORK, "cuts_raw.txt")
+        run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video,
+             "-vf", f"select='gt(scene,{TH})',metadata=print:file={raw}", "-an", "-f", "null", "-"])
+        cuts = []
+        if os.path.exists(raw):
+            for line in open(raw):
+                m = re.search(r"pts_time:([0-9.]+)", line)
+                if m: cuts.append(float(m.group(1)))
+        cuts = sorted(set(round(c, 2) for c in cuts if 0.05 < c < dur - 0.05))
     print(f"cuts terdeteksi: {len(cuts)}")
 
     # ---------- pacing.txt (format tetap skill; spesifikasi references/breakdown-pacing.md) ----------
@@ -73,7 +101,7 @@ def main():
     if gaps and avg < 0.7: flags.append("very fast cuts: may feel frantic")
     if not cuts: flags.append("no cuts detected: single continuous shot")
     with open(os.path.join(WORK, "pacing.txt"), "w") as f:
-        f.write("PACING (cut rhythm from ffmpeg scene detection; heuristic, not a true motion read)\n")
+        f.write(f"PACING (cut rhythm from {'PySceneDetect ContentDetector' if a.detector == 'scenedetect' else 'ffmpeg scene detection'}; heuristic, not a true motion read)\n")
         f.write(f"duration: {dur:.1f}s\ncuts detected: {len(cuts)}\n")
         f.write(f"first cut at: {cuts[0]}s\n" if cuts else "first cut at: none\n")
         f.write(f"avg time between cuts: {avg:.2f}s\nmedian gap: {med:.2f}s\n")

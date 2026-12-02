@@ -37,6 +37,7 @@ for one's own productions.
 
 ## Version history
 
+- **3.2.0** (2026-12-02) — open-source tool absorption: `ukur_video.py` gains an optional `--detector scenedetect` mode (PySceneDetect, BSD-3-Clause — ContentDetector, same output format; the ffmpeg mode is unchanged and remains the default); new `scripts/transkrip_video.py` (faster-whisper, MIT) makes the Tahap 2 transcript a shipped machine — `[MM:SS] teks` segment lines plus a `#` summary block (word count, rough WPM), the format script-analyzer consumes; yt-dlp (Unlicense) is documented as the URL intake tool behind an explicit user-permission gate, never a default. Script references renamed to the canonical `script-forge`.
 - **3.1.1** (2026-12-02) — prerequisite fix: `scripts/ukur_video.py` now checks ffmpeg/ffprobe and the Python packages `Pillow` + `imagehash` at startup and fails early with a clear message (previously the missing-package failure surfaced midway, after scene detection had already run); the requirement is stated as a hard prerequisite in the SKILL.
 - **3.1.0** (2026-12-02) — the skill ships its measurement engine: `scripts/ukur_video.py` (scene detection, the fixed `pacing.txt` format, dhash frame dedup, labelled contact grids), harvested from the proven Fern production measurement pipeline. First recorded run: the Fern reference video "How a Pilot Hijacked a Plane" (716 s) → 75 cuts, 75 frames after dedup, 5 grids; two consecutive runs produce identical text outputs.
 - **3.0.1** (2026-12-02) — release hygiene: the "Hubungan dengan skill
