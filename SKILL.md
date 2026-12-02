@@ -310,6 +310,54 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   aturan sintesis adegan menangkap batas segmen di dalam satu
   shot detektor Tambora yang lolos dari detektor adegan.
 
+### Lapis K — Spesifikasi Keputusan Sumber (keputusan_sumber.py)
+
+Lapis keluaran (paket K-minimal, v3.6.0): menurunkan **keputusan
+sumber per shot** dari keluaran lapis ukur — peran yang diputuskan
+user 2026-12-02: analyzer yang menentukan cara memilih footage
+atau perlu create. Ia tidak mengukur apa pun; ia menerapkan tabel
+aturan eksplisit di atas ciri terukur. Definisi aturan, ambang,
+format masukan/keluaran, dan batasnya: `references/visual-dalam.md`
+bagian "Lapis K".
+
+- **Mesinnya:** `scripts/keputusan_sumber.py <visual.json> --out
+  <spesifikasi-sumber.json> [--shot <daftar-shot-produksi.csv>]
+  [--protokol <catatan-protokol.json>] [--toleransi <berkas.json>]
+  [--judul <label>]`, dijalankan dengan `venv-analyzer/bin/python`
+  (hanya pustaka standar). Prasyarat keras: `visual.json` dengan
+  seksi `v1` DAN `v2` — kurang satu, skrip gagal di awal. Mode cek
+  kandidat: `--spec <spesifikasi.json> --cek <visual.json kandidat>
+  --untuk <id shot>` (kandidat diukur `ukur_visual.py` lebih dulu;
+  still dibungkus jadi video pendek supaya lintasan ukurnya sama).
+- **Isi spesifikasi** (JSON + tabel baca `.md` di sampingnya): per
+  shot — `ciri_spesifikasi` (transisi masuk, palet target, sat/
+  cerah, kelas komposisi — label protokol V4 mengalahkan label `v2`
+  bila catatan `--protokol` diberikan — kelas cahaya, tekstur,
+  penanda diagram, durasi), `jalur_rekomendasi` (salah satu dari
+  **CARI** footage / **ARSIP-STILL** / **BUAT prosedural** /
+  **GENERATE AI** / **ANIMATE kode**), `alasan` satu baris yang
+  menunjuk angka ciri pemicunya + id aturannya, `toleransi`
+  (bawaan di `references/toleransi-sumber-bawaan.json` —
+  **baku kerja, diratifikasi user 2026-12-02**, keputusan D3;
+  tetap dapat direvisi), dan `brief_create`
+  (terisi hanya pada jalur create). `skala_shot`, `objek_wajib`,
+  dan `latar` selalu `null` di versi minimal ini — menunggu V3
+  (K-penuh), tidak dikarang.
+- **Konsumen:** berkas spesifikasi dilampirkan ke paket
+  **footage-finder** sebagai dasar vonis **G-FOOTAGE** (kandidat
+  diterima bila ciri terukurnya dalam toleransi; penolakan menunjuk
+  ciri yang meleset), dan `brief_create`-nya menjadi brief produksi
+  shot di **video-creator** bila tidak ada kandidat yang lolos.
+- Bukti jalan pertama (2026-12-02, uji paket K-minimal): cakupan
+  Fern pilot-hijack 76/76 shot + Tambora 5/5; sampel terarah Fern
+  8/8 (rekonstruksi/grafik tidak satu pun jatuh ke CARI) dan
+  Tambora 5/5 dengan catatan protokol (tanpa protokol, dokumen
+  arsip Tambora meleset ke BUAT karena positif palsu penanda
+  diagram — batas yang tercatat di referensi); mode produksi
+  Tambora-5 5/5; satu putaran kalibrasi aturan ANIMATE dari bahan
+  uji yang sama. Angka lengkap: berkas uji paket K-minimal di
+  folder riset analyzer.
+
 ### Video panjang (dedup, tiling, dry-run)
 
 Untuk video > ±30 menit atau batch besar, jalankan lapisan video
@@ -661,6 +709,16 @@ di `references/kandidat-sintesis.md`):
   bahan baku golden rules dan penulisan naskah baru.
 - **review_kontinuitas** — pelengkap saat frame hasil generate perlu
   dicek terhadap acuan yang sudah dibedah di sini.
+- **footage-finder** — konsumen spesifikasi Lapis K: berkas
+  `spesifikasi-sumber.json` dari `keputusan_sumber.py` dilampirkan
+  ke paketnya sebagai dasar vonis **G-FOOTAGE** — kandidat footage
+  diterima bila ciri terukurnya berada dalam `toleransi`
+  spesifikasi, ditolak dengan ciri yang meleset sebagai alasannya.
+- **video-creator** — konsumen `brief_create` Lapis K: bila tidak
+  ada kandidat yang lolos G-FOOTAGE, spesifikasi create per shot
+  (jalur BUAT prosedural / GENERATE AI / ANIMATE kode + palet
+  target, kelas komposisi, kelas cahaya) menjadi brief produksi
+  shot itu di jalur produksinya.
 - Kandidat open-source yang masih antre untuk sintesis berikutnya
   (cross-check Gemini-native, dedup/tiling lanjutan): lihat
   `references/kandidat-sintesis.md`.

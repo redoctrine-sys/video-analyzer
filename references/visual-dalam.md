@@ -252,3 +252,174 @@ blok datar, entropi) sudah mencukupi kebutuhan lapis ini, dan
 komposisi/cahaya murni cv2 + numpy yang sudah ada di venv.
 GLCM dinilai ulang hanya bila ada kebutuhan tekstur arah yang
 terbukti di paket berikutnya.
+
+---
+
+# Lapis K — Keputusan Sumber (minimal, dari v1+v2)
+
+Peran (keputusan user 2026-12-02): analyzer yang menentukan cara
+memilih footage atau perlu create. Lapis K tidak mengukur apa pun —
+ia menurunkan **spesifikasi keputusan sumber per shot** dari keluaran
+V1+V2 (+ catatan protokol V4 bila diberikan): ciri terukur pola acuan
+→ rekomendasi jalur → ambang kecocokan untuk calon footage → brief
+create bila jalur create. Konsumen: **footage-finder** (spesifikasi
+ini dasar vonis G-FOOTAGE; kandidat di luar ambang ditolak dengan
+ciri yang meleset, bukan alasan bebas) dan **video-creator**
+(`brief_create` menjadi brief produksi shot). Mesinnya:
+`scripts/keputusan_sumber.py`. Status toleransi bawaan: **baku
+kerja — diratifikasi user 2026-12-02** (titik keputusan D3
+ditutup lewat perintah eksekusi menyeluruh; angkanya tidak
+berubah dari bawaan [T] semula dan status ini tetap dapat
+direvisi). Tabel aturan keputusan tetap berstatus kalibrasi
+berjalan — dikalibrasi dari produksi nyata pertama yang
+melewati G-FOOTAGE dengan spesifikasi ini.
+
+## CLI
+
+```
+keputusan_sumber.py <visual.json acuan> --out <spesifikasi-sumber.json>
+    [--shot <daftar-shot-produksi.csv>] [--protokol <catatan.json>]
+    [--toleransi <berkas.json>] [--judul <label acuan>]
+keputusan_sumber.py --spec <spesifikasi.json> --cek <visual.json kandidat>
+    --untuk <id shot> [--out <hasil-cek.json>]
+```
+
+- Tanpa `--shot` (**mode acuan**): satu entri per shot acuan itu
+  sendiri (`shot_produksi` = `S<nn>`).
+- Dengan `--shot` (**mode produksi**): CSV kolom `id, deskripsi,
+  niat_visual, pola_acuan`. `pola_acuan` (nomor shot) disebut
+  eksplisit menang; selain itu pola dipilih dengan pencocokan kata
+  kunci [T] dari deskripsi/niat (aturan skor di bawah). Niat naskah
+  yang meminta gerak parametrik (kata animasi/bergerak/tumbuh/
+  parametrik) menaikkan jalur `BUAT prosedural` → `ANIMATE kode`,
+  tercatat di `aturan` sebagai `+niat-animasi`.
+- Keluaran JSON + tabel baca `.md` di sampingnya (ringkasan untuk
+  G-FOOTAGE). Format entri mengikuti contoh rencana penerapan §7b,
+  diperluas: `shot_produksi, pola_acuan, ciri_spesifikasi{},
+  jalur_rekomendasi, alasan, aturan, toleransi{}, brief_create,
+  status`. `ciri_spesifikasi` memuat transisi masuk, palet target
+  (3 hex teratas + porsi), sat/cerah rata-rata, kelas komposisi +
+  sumbernya, skor komposisi + lantai minimumnya, kelas cahaya
+  (`kontras_<rendah|sedang|tinggi>_<kelembutan>` dari ambang V2),
+  suhu warna, tekstur mentah, penanda diagram, kelas frame protokol,
+  durasi/rentang. **`skala_shot`, `objek_wajib`, `latar` selalu
+  `null` di K-minimal** — menunggu V3 (K-penuh); tidak dikarang.
+- Gagal di awal (pola skrip analyzer): visual.json hilang/bukan
+  keluaran ukur_visual/seksi `v1` atau `v2` belum ada, CSV tanpa
+  `id`, `pola_acuan` bukan nomor/di luar daftar, kelas komposisi
+  protokol di luar kosakata v2 → pesan jelas, kode keluar 2.
+
+## Catatan protokol (masukan `--protokol`)
+
+JSON `{"sumber": "...", "shot": {"<nomor>": {kelas_frame,
+kelas_komposisi, vonis_diagram, jenis_diagram}}}` — diekstrak dari
+catatan protokol V4 (format baku `protokol-visual-dalam.md` §3).
+Yang dipakai lapis ini: `kelas_komposisi` mengalahkan label v2
+(koreksi protokol adalah vonis bacaan di atas ukur);
+`vonis_diagram = bukan_diagram` mematikan penanda v1 (positif palsu
+yang dikenal dari uji V4), `diagram`/`diagram_diegetik`
+menghidupkannya; `kelas_frame` menggerakkan aturan A0;
+`jenis_diagram` menjadi bonus pencocokan mode produksi. Tanpa
+berkas protokol, lapis berjalan dari angka mentah — dengan salah
+kenal penanda/label yang sudah dikenal (uji V2/V4), dan itu
+tertulis di `catatan[]` keluaran.
+
+## Tabel aturan keputusan (urutan = prioritas; pertama yang cocok menang)
+
+| # | Syarat (ciri pemicu) | Jalur |
+|---|---|---|
+| A0-dokumen | kelas frame protokol mengandung "dokumen" | **ARSIP-STILL** |
+| A0-ui | kelas frame protokol = tangkapan UI | **GENERATE AI** |
+| A0-diegetik | kelas frame "diagram diegetik" / vonis `diagram_diegetik` | **GENERATE AI** |
+| A0-kartu | kelas frame protokol mengandung "kartu" | **BUAT prosedural** |
+| A1-kosong | ketajaman = 0 dan entropi ≤ 0,1 (frame nyaris kosong/transisi) | **BUAT prosedural** |
+| A2-adegan | penanda diagram aktif, entropi ≥ 6,0 dan blok datar < 50% | **GENERATE AI** (adegan render dengan layar diegetik) |
+| A2-animate | penanda diagram, durasi 8–30 dtk, blok datar ≥ 40%, entropi < 6,0, label frame v2 bervariasi ≥ 2 kelas | **ANIMATE kode** |
+| A2-diagram | penanda diagram aktif (sesudah koreksi protokol) | **BUAT prosedural** |
+| A3-render | sat ≤ 10 dan entropi ≥ 5,5 dan (blok datar ≥ 20% atau ketajaman ≤ 1000) | **GENERATE AI** (rekonstruksi/render spesifik) |
+| A4-kartu-datar | blok datar ≥ 60%, entropi < 3,0, kepadatan tepi < 0,02 | **BUAT prosedural** (kartu/grafik datar, penanda luput) |
+| A5-arsip | kepadatan tepi ≥ 0,05 (fotografis) dan durasi ≥ 20 dtk | **ARSIP-STILL** |
+| A5-cari | kepadatan tepi ≥ 0,05 | **CARI** |
+| A6-bawaan | tidak ada ciri di atas yang menonjol | **CARI** (kegagalan pencarian diputuskan G-FOOTAGE, bukan di sini) |
+
+Setiap entri membawa `alasan` satu baris yang menyebut angka ciri
+pemicunya + `aturan` (id tabel ini) — keputusan tanpa ciri yang
+bisa ditunjuk tidak sah di lapis ini.
+
+**Kalibrasi A2-animate (uji K-minimal, 2026-12-02):** draf pertama
+aturan ini (diagram + durasi ≥ 8 + label frame bervariasi) menembak
+pada bundel shot detektor Tambora berisi rangkaian kartu statis
+(S1 131,8 dtk, S3 38,8 dtk) — variasi label antar frame contoh pada
+bundel panjang berarti bundelnya berisi kartu berbeda-beda, bukan
+satu grafik yang terbangun. Syarat diperketat: durasi ≤ 30 dtk +
+blok datar ≥ 40% (satu bidang grafik). Bundel > 30 dtk diperlakukan
+sebagai rangkaian grafik statis → A2-diagram. Sempitnya proksi ini
+dinyatakan: gerak parametrik yang sesungguhnya adalah wilayah
+niat naskah (mode produksi) dan V3/V5, bukan angka v1/v2.
+
+**Pencocokan pola mode produksi [T]:** skor per shot acuan —
+kata diagram + penanda aktif = 3 (+2 bila `jenis_diagram` protokol
+menyebut kata yang sama); kata foto/dokumen + tekstur fotografis
+(tepi ≥ 0,05, atau entropi ≥ 7 dan ketajaman ≥ 3000) = 3 + tepi;
+kata dokumen + kelas frame protokol dokumen = 4. Skor tertinggi
+menang, seri → nomor shot terkecil. Tanpa kata kunci cocok: pola
+generik = shot dengan skor komposisi median. Heuristik kasar yang
+disengaja transparan; `pola_acuan` eksplisit selalu lebih sah.
+
+## Toleransi & cek kandidat
+
+Bawaan hidup di `references/toleransi-sumber-bawaan.json`
+(ditimpa per produksi lewat `--toleransi`) — **baku kerja,
+diratifikasi user 2026-12-02** (keputusan D3; angka sama dengan
+bawaan [T] semula, tetap dapat direvisi): `jarak_palet_maks`
+12,0 (ΔE76 CIELAB antara warna dominan kandidat dan warna target
+terdekat), `sat_toleransi_pct` 20, `cerah_toleransi_pct` 20
+(keduanya ±% relatif, skala signalstats — kandidat WAJIB diukur
+dengan lintasan ukur yang sama: still dibungkus jadi video pendek
+lalu `ukur_visual.py`), `komposisi_harus` = `sama_atau_setara`,
+`skor_komposisi_min_delta` 15.
+
+Kesetaraan kelas komposisi untuk cek (definisi `sama_atau_setara`
+pada toleransi baku kerja di atas): sama persis = setara;
+`symmetric` ↔ `center` setara; `horizontal_layers` ↔ `campuran`
+setara; target `campuran` menerima kelas apa pun.
+
+Mode `--cek` menilai kandidat terhadap satu entri spesifikasi:
+empat pemeriksaan (jarak palet, sat, cerah, kelas komposisi) →
+vonis `LOLOS`/`GAGAL` + daftar `alasan_gagal` yang menunjuk ciri
+melesetnya. Untuk entri berjalur create, vonisnya `TIDAK BERLAKU`
+— tidak ada kandidat untuk dicek; yang berlaku `brief_create`-nya.
+
+**Aturan kalibrasi cek — kandidat dinilai sebagaimana akan
+disajikan (D3; bukti uji K-minimal 2026-12-02).** Target
+spesifikasi diukur dari *penyajian final* (aset sudah di-grade,
+diletakkan pada latar, dirata-rata di dalam shot), jadi kandidat
+footage TIDAK dinilai dari berkas mentahnya: kandidat diukur
+sesudah perlakuan penyajian yang diniatkan, atau angka
+cerah/saturasi kandidat dinormalisasi ke acuan penyajian
+spesifikasi (kecerahan/saturasi target) sebelum dibandingkan.
+Bukti angkanya dari uji: sebuah dokumen arsip sebagai aset
+mentah ber-cerah 202,7 melawan target penyajian final 66,6
+— selisih 136,1, jauh di luar ambang ±20% — dan sebuah foto
+arsip meleset saturasi 0,18 di atas pita (kandidat 12,9 vs
+target 10,6); kedua aset itu justru yang benar-benar terpilih
+di produksi acuan ujinya, jadi cek dari berkas mentah menolak
+aset yang benar secara sistematis.
+
+## Batas yang dikenal (dari uji K-minimal, 2026-12-02)
+
+Rincian: berkas uji paket K-minimal di folder riset (`uji-k.md`).
+
+- Satuan keputusan adalah **shot detektor** `scenes.csv`, yang bisa
+  membundel banyak segmen produksi (Tambora: 5 shot detektor untuk
+  56 segmen) — ciri adalah campuran segmen di dalam rentangnya;
+  keputusan per segmen produksi menunggu daftar shot yang lebih
+  halus atau pemotongan jendela.
+- Tanpa catatan protokol, penanda diagram yang positif palsu
+  (dokumen berbaris teks, lanskap datar) menggerakkan A2 mentah —
+  pada uji, dokumen Tambora S2 jatuh ke BUAT tanpa protokol dan ke
+  ARSIP-STILL dengan protokol. Protokol adalah jalur konsumsi yang
+  sah selama salah kenal itu terbuka.
+- A2-adegan adalah heuristik entropi: grafik lepas yang rinci bisa
+  tertukar adegan dan sebaliknya; id aturan selalu tercatat supaya
+  vonis bisa diaudit per shot.

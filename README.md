@@ -19,7 +19,9 @@ for one's own productions.
   5-stage pipeline (ingest → tool-based scene detection and pacing map →
   verified transcript → audio metrics → layered report), the measured
   deep-visual layer (Tahap 1.5: `visual_dalam` v1/v2 + the V4 reading
-  protocol), batch mode and creator profiles, and the 8-layer report format.
+  protocol), the Layer K source-decision output (per-shot source specs
+  consumed by footage-finder and video-creator), batch mode and creator
+  profiles, and the 8-layer report format.
 - `references/breakdown-pacing.md` — measurement spec for the frame→time map
   (`times.txt`) and counted pacing metrics (`pacing.txt`): cut counts, gap
   statistics, slow-open/static/very-fast/single-shot flags.
@@ -39,15 +41,24 @@ for one's own productions.
   the deep-visual layer: transition taxonomy and classification thresholds,
   per-shot palette/tone/texture metrics, the Sample & Tile depth map, and the
   V2 composition/lighting metrics with their label-mapping rules. The
-  measuring engine is `scripts/ukur_visual.py`.
+  measuring engine is `scripts/ukur_visual.py`. The file also carries the
+  Layer K section: the explicit source-decision rule table, the output
+  spec format, and the candidate-check rules; its decision engine is
+  `scripts/keputusan_sumber.py`.
 - `references/protokol-visual-dalam.md` — the V4 reading protocol: a 9-point
   checklist per sampled frame (plus tiles), a diagram-character block,
   per-shot batching rules and a scene-synthesis rule — structured by-eye
   judgement anchored to the measured `v1`/`v2` numbers, with the right to
   confirm or correct `v2` labels in writing.
+- `references/toleransi-sumber-bawaan.json` — the Layer K default
+  tolerances for candidate checks (palette ΔE ceiling, saturation and
+  brightness bands, composition equivalence, composition-score floor),
+  ratified by the user as a working standard on 2026-12-02 and
+  overridable per production.
 
 ## Version history
 
+- **3.6.0** (2026-12-02) — Layer K (minimal): source decisions. New `scripts/keputusan_sumber.py` derives a per-shot source specification from the `v1`+`v2` measurements (plus optional V4 protocol notes, whose composition labels and diagram verdicts override the raw measured ones): measured reference traits → one of five routes (SEARCH footage / ARCHIVE-STILL / CREATE procedural / GENERATE AI / ANIMATE code) via an explicit rule table (A0–A6, documented in the new Layer K section of `references/visual-dalam.md`), each entry carrying a one-line reason citing its triggering numbers, match tolerances for candidate footage, and a create brief on create routes; mandatory-object, background and shot-scale fields stay `null` until the V3 layer exists. A candidate-check mode judges a measured candidate against one spec entry with per-trait pass/fail and measured misses. First recorded runs: full decision coverage on both fixed test videos (76/76 and 5/5 detector shots), directed samples routed correctly 8/8 and 5/5 (no reconstruction or graphic routed to SEARCH), and production-mode pattern mapping 5/5 from real production-ledger descriptions. Default tolerances live in the new `references/toleransi-sumber-bawaan.json`, ratified by the user as a working standard (decision D3, 2026-12-02; numbers unchanged from the initial estimates, still revisable) — including the calibration rule that candidates are judged as they will be presented, normalised to the spec's presentation reference, not from raw files (candidate-check evidence: a raw archive still at brightness 202.7 against 66.6 in the final presentation, and an archive photo missing the saturation band by 0.18). One negative-control check remains unverified, and detector-shot granularity (production segments bundled into detector shots) is a recorded limit.
 - **3.5.0** (2026-12-02) — deep-visual layer V4: the reading protocol. New `references/protokol-visual-dalam.md` — structured by-eye judgement over the measured output: a 9-point checklist per sampled frame, a diagram-character block, per-shot batching rules and a scene-synthesis rule (>40% dominant-colour shift), anchored to the `v1`/`v2` numbers (palette must be compared; `v2` technique labels are confirmed or corrected with written reasons; key-light direction is read from shadows). Runs fully without OCR — on-screen text is read by eye on frames/tiles, OCR input is an optional slot pending a user decision on the OCR engine. First recorded run: 11 test frames (7 Fern + 4 Tambora) filled completely, no checklist item blocked — 6 confirmations and 5 reasoned corrections of `v2` labels, 2 complete diagram-character blocks, and the scene-synthesis rule catching an intra-shot segment boundary the scene detector missed.
 - **3.4.0** (2026-12-02) — deep-visual layer V2: measured composition and lighting, added to `scripts/ukur_visual.py` as `--lapis v2` (composition methods adapted from cvflix and lighting metrics from rea-video, both rewritten): Shi-Tomasi thirds proximity, flip symmetry, Canny+Hough leading lines and quadrant balance, combined into a 0–100 score plus a nearest-technique label from an 8-class pixel-derivable vocabulary (raw scores always stored beside the label); contrast ratio from luminance percentiles, shadow-edge softness and subject-region colour temperature; light direction emitted only as a `[T]` candidate. Full shot coverage on the three fixed test clips (pilot-A 6/6, Tambora 5/5, Fern 76/76) at +0.6–7% runtime over V1. Directed sanity checks: 5 of 9 known frames matched the eye; whole-frame wrong-label rates 27.8% (pilot-A) / 13.3% (Tambora) / 5.3% (Fern), all under the plan's 30% fail threshold, with the failure pattern (feature proxy catches subject contours and text lines, not structure) recorded as calibration debt. The YuNet face-region path is defensive and opt-in via `--model-yunet` only — it was not loaded in the recorded run; all numbers use the documented sharpest-region fallback.
 - **3.3.0** (2026-12-02) — deep-visual layer V1: new `scripts/ukur_visual.py` writes a `visual_dalam.v1` section to `visual.json` — per-boundary transition classification from frame-diff + luminance profiles (`hard_cut` / fades to black or white / `dissolve` / wipe candidate, each with confidence and supporting numbers), J/L-cut candidates from audio RMS jumps, per-shot k-means palette (hex + share), signalstats saturation/brightness summarised per shot, and classic texture metrics (Laplacian-variance sharpness, noise σ, flat-block %, entropy), plus video-level aggregates. Sampling follows the Sample & Tile doctrine (`--kedalaman CEPAT|STANDAR|DALAM`, `--ubin 0|2|3`, `--frame-per-shot`); sampled frames and tiles are saved for later layers; metric definitions live in the new `references/visual-dalam.md`. First recorded runs: pilot-A 5/5 boundaries classified correctly against frame-by-frame eye checks; the Tambora final — where the old detector saw only 4 cuts — yields 40 transitions (36 dissolves + 4 hard cuts) at clean precision, with recall 73% against the production boundary list (dense dissolves merging together) recorded as `[T]` calibration debt.
