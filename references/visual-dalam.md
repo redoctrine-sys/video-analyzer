@@ -36,9 +36,10 @@ bingkai 50 ms, bukan model perubahan adegan audio.
 
 Batas shot punya dua sumber (`detail.sumber`): `scenes.csv` (daftar
 dari `ukur_video.py`) dan `sapuan` (kandidat gradual tambahan dari
-sapuan profil diff 2 fps — lihat Risiko kalibrasi di rencana
-penerapan; dissolve still-ke-still berprofil landai bisa luput dari
-detektor adegan tetapi tertangkap sapuan).
+sapuan profil perubahan-per-0,5-dtk pada sampling 5 fps — dissolve
+still-ke-still berprofil landai bisa luput dari detektor adegan
+tetapi tertangkap sapuan; profil + recall terukurnya di sub-bab
+ambang di bawah).
 
 ## Ambang klasifikasi (jendela ±0,5 dtk, sampling 10 fps, 160×90)
 
@@ -51,13 +52,39 @@ detektor adegan tetapi tertangkap sapuan).
   baseline diff tidak nol karena zoom — sehingga dissolve 0,5 dtk
   terbaca sebagai lonjakan 1 frame dan salah kelas menjadi hard cut.
   Ambang relatif menangkap lebar bump-nya.)
-- Sapuan kandidat gradual berbasis **puncak lokal**: puncak diff
-  2 fps yang menonjol ≥ 0,02 di atas median diff ±2 dtk sekitarnya
-  dan puncak mentahnya > 0,04, dengan jarak minimum 1,5 dtk antar
-  kandidat. (Kalibrasi yang sama: wilayah-di-atas-ambang-tetap
-  menyatu antar batas karena diff dasar still ber-zoom tidak pernah
-  turun — 29 wilayah menyatu menutupi hanya 33/55 batas produksi
-  Tambora; pendekatan puncak memisahkannya per batas.)
+- Sapuan kandidat gradual berbasis **puncak lokal pada profil
+  perubahan-per-0,5-dtk** (kalibrasi 2026-12-03): diff diekstrak
+  pada **5 fps**, lalu profil tiap sampel = jumlah diff mentah pada
+  jendela 2 langkah terakhir (0,4 dtk) diskala ×1,25 — skala ambang
+  2 fps kembali, resolusi waktu naik ke 0,2 dtk. Puncak profil yang
+  menonjol ≥ 0,02 di atas median profil ±2 dtk sekitarnya dan
+  puncaknya > 0,04 menjadi kandidat, jarak minimum 1,5 dtk antar
+  kandidat. (Kalibrasi uji V1: wilayah-di-atas-ambang-tetap menyatu
+  antar batas karena diff dasar still ber-zoom tidak pernah turun
+  — 29 wilayah menyatu menutupi hanya 33/55 batas produksi Tambora;
+  pendekatan puncak memisahkannya per batas. Port mentah 5 fps
+  dengan ambang lama justru MENURUNKAN recall — amplitudo diff per
+  langkah menyusut ±2,5× — jangan diulang; gerbang tambahan cap
+  lebar gradual dan cap baseline lokal juga terbukti gagal
+  memisahkan dan jangan diulang.)
+- **Recall sapuan terukur (kalibrasi 2026-12-03, kunci jawaban
+  segmentasi produksi Tambora, toleransi ±1 dtk): 54/55 (98%),
+  FP 0** — naik dari profil lama 40/55 (73%). Verifikasi
+  ujung-ke-ujung pada folder bersih: Tambora 54 transisi (4
+  jendela + 50 sapuan); pilot-A identik perilaku lama (5 hard cut,
+  0 kandidat sapuan). Satu-satunya batas yang tetap meleset:
+  185,02 dtk (puncak profil 0,0377, sedikit di bawah ambang
+  0,04 — dissolve sangat lembut antar dua grafis mirip; meleset
+  yang diketahui dan diterima). **Utang kalibrasi dissolve untuk
+  jalur segmentasi-diketahui TERTUTUP** (98% > target 85%).
+  **Caveat presisi footage bergerak (terukur, belum
+  terputuskan):** pada footage bergerak Fern (pilot-hijack, tanpa
+  kunci jawaban) kandidat sapuan naik 14 → 51; ke-14 kandidat lama
+  semuanya tertangkap di dalam 51, tetapi presisi 37 tambahannya
+  TIDAK terukur — puncak gerak internal render 3D lolos semua
+  gerbang yang diuji. Kandidat sapuan berstatus kandidat
+  (keyakinan 0,6); pengetatan menunggu kunci jawaban footage
+  bergerak.
 - Fade hitam: luminans minimum di 40% tengah jendela < 10 dan
   luminans tepi jendela > 45. Fade putih: luminans maksimum tengah
   > 245 dan tepi < 210.
@@ -203,6 +230,44 @@ tengah frame. Label ruang kontrol Fern juga tidak stabil antar
 frame sekeluarga (simetri 0,75–0,82 mengapit ambang 0,80 →
 `symmetric`/`horizontal_layers`/`campuran` bergantian).
 
+**Kalibrasi wilayah (2026-12-03) — pengukuran ditambah, aturan
+label TIDAK berubah (dengan bukti).** `metrik_komposisi` kini
+juga menyimpan di `detail`: **`pusat_wilayah`** (porsi massa sudut
+yang titik acuan Voronoi terdekatnya pusat frame) dan
+**`thirds_wilayah_maks`** (porsi terbesar di antara empat sel
+titik sepertiga) — sinyal nyata pertama untuk keterpusatan
+(dokumen terpusat Tambora 0,33, tertinggi di videonya; wajah
+pilot-A 0,116–0,157, tertinggi di videonya). Keduanya terbit
+sebagai **detail deskriptif**, bukan masukan label. Aturan label
+yang diuji lalu **DITOLAK oleh pengukurannya sendiri**: `center`
+bila `pusat_wilayah ≥ 0,28` dan ≥ sel sepertiga terbesar —
+Tambora tepat 1 flip membetulkan frame dokumen tegas-salah,
+pilot-A 0 flip (wajah di bawah ambang; menurunkannya ikut
+membalik frame Fern yang benar), Fern **20 flip** dan semuanya
+shot render udara (pesawat kecil dekat tengah lanskap awan —
+struktur dominannya lanskap; `center` akan menjadi kesalahan
+baru). Menukar 1 perbaikan tegas dengan ±20 kesalahan probable
+ditolak; gerbang rasio dan gerbang penanda diagram V1 sama-sama
+gagal mengisolasi kasus dokumen dari keluarga render udara.
+Keluarga fitur lain yang diuji dan gugur: sentroid massa gradien
+Sobel (nyaris selalu di tengah — mengikuti tekstur), porsi massa
+sudut per wilayah geometris (wajah close-up tak terbedakan dari
+wide), saliency spectral-residual (close-up wajah kalah dari
+shot penutup), blob Otsu komponen terbesar ("memuat tengah"
+pada hampir semua frame). **Tingkat kesalahan label TIDAK
+berubah**: pada baseline hitung-ulang pilot-A 27,8% (5/18),
+Tambora 13,3% (2/15), Fern 5,3% (4/76, angka terbit uji V2).
+Catatan prosedural: label tersimpan uji V2 menyimpang pada
+10/261 frame dari berkas frame di disk hari ini (frame terekstrak
+ulang oleh putaran sesudahnya) — angka terbit uji V2 tidak salah
+pada masanya, tetapi tidak lagi dapat direproduksi persis dari
+berkas hari ini. Jalan berikutnya yang ditunjuk data: aturan
+wilayah hanya aman bila digerbang vonis diagram **protokol V4**
+(yang memang sudah mengalahkan label V2 di Lapis K), bukan
+penanda tekstur V1; `pusat_wilayah` kini tersedia sebagai bahan
+vonis itu. Keluarga subjek-besar-terpusat dan garis-kontur-subjek
+tetap tidak terjangkau fitur klasik CPU yang diuji.
+
 ## Metrik cahaya (per frame contoh, pada `wilayah_ukur`)
 
 **`wilayah_ukur`** — wilayah piksel tempat cahaya diukur, dipilih
@@ -227,6 +292,24 @@ termasuk frame lukisan bertepi lembut) — kelembutan hanya bermakna
 penuh pada wilayah wajah/subjek. Vonis ukur vs kesan mata ditulis
 berdampingan di berkas uji (pola rea-video).
 
+**Status kelembutan (kalibrasi 2026-12-03): DICABUT dari
+masukan `brief_create`.** Pengukuran distribusi pada 261 frame
+uji (tiga pilihan wilayah: tertajam / seluruh frame / sepertiga
+tengah) menunjukkan kejenuhannya **bukan** artefak wilayah:
+median lukisan pilot-A 61–75 melawan grafik vektor Fern 59–74 —
+rentang bahan yang mata kenal berbeda bertumpang-tindih nyaris
+penuh di semua wilayah, dan kelas `keras` tetap menelan hampir
+semua frame. Diagnosisnya konstruksi: rata-rata magnitudo Sobel
+hanya atas piksel tepi Canny merata-ratakan piksel yang
+gradiennya sudah cukup besar untuk terdeteksi sebagai tepi — ia
+mengukur *kontras tepi yang terdeteksi*, bukan kelembutan tepi
+bayangan; tidak ada ambang yang memisahkan bahannya, jadi
+mengkalibrasi ambang hanya mengganti nama kuantil menjadi kelas.
+Keputusan: cabut, bukan kalibrasi ulang — `kelas_cahaya` Lapis K
+kini murni kontras (lihat sub-bab Lapis K). Angka mentah
+`gradien_tepi` tetap terbit di seksi V2 sebagai **statistik
+kontras tepi**, tidak lagi menyamar sebagai ciri cahaya.
+
 - **`rasio_kontras`** = `(P95 + 12,75)/(P5 + 12,75)` dari persentil
   luminans wilayah ukur. Kelas: < 1,8 `rendah`; 1,8–3,5 `sedang`;
   > 3,5 `tinggi`. P5/P95 mentah disimpan di `cahaya.persentil`.
@@ -234,7 +317,11 @@ berdampingan di berkas uji (pola rea-video).
   Sobel (diskala /4) pada piksel tepi Canny di dalam wilayah.
   Kelas: < 10 `lembut`; 10–25 `sedang`; > 25 `keras`. Nilai mentah
   di `cahaya.gradien_tepi`. Proksi kasar — tepi subjek dan tekstur
-  ikut terhitung, bukan hanya tepi bayangan.
+  ikut terhitung, bukan hanya tepi bayangan. **Status sejak
+  kalibrasi 2026-12-03: kelas ini tidak lagi masuk
+  `kelas_cahaya`/`brief_create` (dicabut — lihat paragraf status
+  di atas); baca angka mentahnya sebagai statistik kontras tepi,
+  bukan vonis kelembutan.**
 - **`suhu_warna`**: indeks `(R − B)/(R + B)` dari rata-rata kanal
   wilayah ukur (R/B mentah di `cahaya.rata_rgb`). Indeks > 0,05
   `hangat`; < −0,05 `dingin`; di antaranya `netral`.
@@ -328,9 +415,11 @@ gagal di awal (kode keluar 2).
   `--teks-shot` (lihat sub-bab "Klaim narasi" di bawah). `ciri_spesifikasi` memuat transisi masuk, palet target
   (3 hex teratas + porsi), sat/cerah rata-rata, kelas komposisi +
   sumbernya, skor komposisi + lantai minimumnya, kelas cahaya
-  (`kontras_<rendah|sedang|tinggi>_<kelembutan>` dari ambang V2),
-  suhu warna, tekstur mentah, penanda diagram, kelas frame protokol,
-  durasi/rentang. **`objek_wajib` + `latar` terisi pada K-penuh**
+  (`kontras_<rendah|sedang|tinggi>` — murni rasio kontras V2;
+  akhiran kelembutan DICABUT pada kalibrasi 2026-12-03 karena
+  metriknya jenuh secara konstruksi, lihat sub-bab metrik cahaya
+  Lapis V2), suhu warna, tekstur mentah, penanda diagram, kelas
+  frame protokol, durasi/rentang. **`objek_wajib` + `latar` terisi pada K-penuh**
   (aturan penurunan di sub-bab berikutnya); **`skala_shot` selalu
   `null`** — satu-satunya bidang yang tertunda (lihat "Bidang yang
   masih tertunda").
@@ -346,8 +435,20 @@ gagal di awal (kode keluar 2).
 **`objek_wajib`** diturunkan utuh dari inventaris objek shot acuan
 di `objek-latar.json`: `{sumber, daftar: [{label, jumlah,
 porsi_layar}], catatan}`. Semua label yang lolos ambang deteksi
-DINO pada frame jatah shot itu menjadi objek wajib — tidak ada
-penyaringan tambahan di lapis ini. Makna bidangnya persis makna
+DINO pada frame jatah shot itu menjadi objek wajib, dengan SATU
+penyaringan (kalibrasi 2026-12-03): pada shot berpenanda diagram,
+label daftar derau bawaan — `building`, `animal`,
+`computer screen` — hanya masuk bila **skor maksimum ≥ 0,50 DAN
+hadir di ≥ 2 frame contoh** (kepercayaan + konsistensi antar
+frame); label yang gugur tidak dibuang diam-diam melainkan
+dicatat di bidang `label_disaring_derau` entri itu. Dasar
+ambang: derau pada grafis terukur ≤ 0,47 dan tidak konsisten antar
+frame, deteksi asli mencapai 0,72 dan persisten. Konsekuensi
+jatah bawaan 1 frame/shot: syarat ≥ 2 frame tidak pernah
+terpenuhi, jadi label derau pada grafis gugur semua di tingkat
+STANDAR — konservatif dan disengaja; tingkat DALAM (3
+frame/shot) memberi jalan lolos bagi objek yang sungguh
+persisten. Shot BUKAN diagram tidak disaring. Makna bidangnya persis makna
 agregat V3: `jumlah` = cacah maksimum serentak dalam satu frame;
 `porsi_layar` = jumlah luas **kotak** deteksi (bukan masker),
 **kotak bertumpang tindih dihitung ganda sehingga porsi bisa
@@ -428,12 +529,12 @@ gambar terpilih benar-benar membuktikan klaim shot itu.
 | A0-diegetik | kelas frame "diagram diegetik" / vonis `diagram_diegetik` | **GENERATE AI** |
 | A0-kartu | kelas frame protokol mengandung "kartu" | **BUAT prosedural** |
 | A1-kosong | ketajaman = 0 dan entropi ≤ 0,1 (frame nyaris kosong/transisi) | **BUAT prosedural** |
-| A2-adegan | penanda diagram aktif, entropi ≥ 6,0 dan blok datar < 50% | **GENERATE AI** (adegan render dengan layar diegetik) |
-| A2-animate | penanda diagram, durasi 8–30 dtk, blok datar ≥ 40%, entropi < 6,0, label frame v2 bervariasi ≥ 2 kelas | **ANIMATE kode** |
+| A2-adegan | penanda diagram aktif (sesudah koreksi protokol DAN veto grain foto — penanda gugur bila entropi ≥ 6,0 dan noise_sigma ≥ 1,0), entropi ≥ 6,0 dan blok datar < 50% | **GENERATE AI** (adegan render dengan layar diegetik) |
+| A2-animate | penanda diagram, durasi 3,5–30 dtk, blok datar ≥ 40%, entropi < 6,0, label frame v2 berubah di dalam shot (bukti isi terbangun) | **ANIMATE kode** |
 | A2-diagram | penanda diagram aktif (sesudah koreksi protokol) | **BUAT prosedural** |
-| A3-render | sat ≤ 10 dan entropi ≥ 5,5 dan (blok datar ≥ 20% atau ketajaman ≤ 1000) | **GENERATE AI** (rekonstruksi/render spesifik) |
+| A3-render | sat ≤ 10 dan entropi ≥ 5,5 dan (blok datar ≥ 55% atau ketajaman ≤ 1700) | **GENERATE AI** (rekonstruksi/render spesifik) |
 | A4-kartu-datar | blok datar ≥ 60%, entropi < 3,0, kepadatan tepi < 0,02 | **BUAT prosedural** (kartu/grafik datar, penanda luput) |
-| A5-arsip | kepadatan tepi ≥ 0,05 (fotografis) dan durasi ≥ 20 dtk | **ARSIP-STILL** |
+| A5-arsip | kepadatan tepi ≥ 0,05 (fotografis) dan tanda tangan presentasi still dari bidang `gerak` V3: residu gerak antar frame contoh sesudah penyelarasan geser global ≤ 6,5 dan rasio residu/mentah ≤ 0,30 (kalibrasi 2026-12-03: syarat durasi dihapus; pemicu ini hanya K-penuh — tanpa objek-latar, ARSIP tidak diputuskan di A5) | **ARSIP-STILL** |
 | A5-cari | kepadatan tepi ≥ 0,05 | **CARI** |
 | A6-belum-putus | tidak ada ciri di atas yang menonjol | **BELUM-PUTUS** — rute tidak diputuskan di lapis ini; wajib catatan protokol V4 atas shot ini, manusia memutuskan di G-FOOTAGE (perbaikan T4, 2026-12-03: A6 lama jatuh ke CARI dengan akurasi 1/10 di produksi — "tidak tahu" tidak lagi diterjemahkan menjadi CARI) |
 
@@ -452,6 +553,32 @@ sebagai rangkaian grafik statis → A2-diagram. Sempitnya proksi ini
 dinyatakan: gerak parametrik yang sesungguhnya adalah wilayah
 niat naskah (mode produksi) dan V3/V5, bukan angka v1/v2.
 
+**Kalibrasi kelas rute (putaran kalibrasi K, 2026-12-03)** —
+empat perubahan aturan dari temuan uji buta Juliane-Fern (semua
+ambang baru [T], disetel dari distribusi Fern + Juliane-Fern):
+(1) **veto penanda diagram oleh grain foto** di A2: penanda aktif
+dengan entropi ≥ 6,0 tetapi noise_sigma ≥ 1,0 (grain sensor =
+bukti tekstur foto; render/grafik bersih tidak memilikinya)
+diveto dan shot dinilai sebagai foto di A3/A5 — menutup 4 dari 5
+positif palsu A2-adegan; sisa 1 (foto kabin gelap berderau
+rendah, kembar ciri dengan render sah) adalah kegagalan sisa
+yang dikenal. (2) **permukaan A3-render diperketat**: datar
+≥ 55% (dari 20%) ATAU tajam ≤ 1700 (dari 1000) — gambar
+datar-sedang DAN tajam adalah tekstur foto, bukan render.
+(3) **pemicu A5-arsip diganti dari durasi ke isi + presentasi**
+(lihat baris tabel): bidang `gerak` baru di objek-latar (residu
+antar frame contoh sesudah penyelarasan geser global, dihitung
+tanpa model) memisahkan foto yang ditahan dari footage bergerak;
+selisih piksel mentah TIDAK memisahkan (still produksi diberi
+Ken Burns). (4) **jendela A2-animate diturunkan ke 3,5 dtk**
+dengan syarat bukti perubahan isi (label frame v2 berubah)
+sebagai pengikat — kelas kini terjangkau secara struktural,
+tetapi pada himpunan regresi tetap 0/4: mengendurkan syarat
+bukti diukur menangkap mayoritas kolam BUAT yang tak
+terpisahkan, dan pembeda sah kelas ini adalah niat naskah (jalur
+override mode produksi + vonis protokol V4). Hasil jalan
+regresi sesudah kalibrasi: sub-bab "Akurasi rute" di bawah.
+
 **Pencocokan pola mode produksi [T]:** skor per shot acuan —
 kata diagram + penanda aktif = 3 (+2 bila `jenis_diagram` protokol
 menyebut kata yang sama); kata foto/dokumen + tekstur fotografis
@@ -460,6 +587,98 @@ kata dokumen + kelas frame protokol dokumen = 4. Skor tertinggi
 menang, seri → nomor shot terkecil. Tanpa kata kunci cocok: pola
 generik = shot dengan skor komposisi median. Heuristik kasar yang
 disengaja transparan; `pola_acuan` eksplisit selalu lebih sah.
+
+## Akurasi rute — dua pengukuran (dalam-sampel vs Juliane-Fern: uji buta → himpunan regresi)
+
+Ketepatan rute Lapis K kini punya DUA angka yang wajib dibaca
+berdampingan; mencampur keduanya adalah kesalahan baca.
+
+**Dalam-sampel — 41/56 (73%) vs mayoritas 66%.** Produksi
+recreate Tambora (2026-12-02): rute alat dibandingkan dengan
+kelas sumber produksi asal. Bahan ini IKUT MEMBENTUK aturan
+(seluruh kalibrasi A2/A6 lahir dari bahan uji Tambora/Fern),
+dan kelas acuannya adalah pilihan produksi asal sendiri —
+angka ini mengukur kesepakatan dengan produksi lama pada bahan
+yang dikenal aturan, bukan ketepatan atas bahan asing.
+
+**Uji buta (pengukuran 2026-12-03, kode v3.8.1) — 51,8%
+keseluruhan / 62,0% dari yang diputuskan, +14,2 poin di atas
+mayoritas 37,6%.** Juliane-Fern (85 shot, sesudah perbaikan T4
+A6→BELUM-PUTUS): label rute manusia dibekukan SEBELUM alat
+dijalankan (berkas label ber-cap waktu + sha256), atas video
+yang saat itu tidak ikut membentuk aturan. Rincian: alat memutuskan 71/85 (CARI 38 · BUAT 25 ·
+GENERATE 8) dan tepat pada 44; **BELUM-PUTUS 14/85 (16,5%)**
+bekerja sebagaimana dirancang — aturan A6 lama akan membuang
+14 shot itu ke CARI dan hanya 2 yang benar. Distribusi label:
+BUAT 32 · CARI 31 · ARSIP 17 · ANIMATE 4 · GENERATE 1.
+Presisi BUAT 88% (22/25); nol kontaminasi silang BUAT↔CARI.
+**Caveat label: label uji buta dibuat oleh agen pembaca, bukan
+user** — yang terukur adalah kesepakatan alat dengan penilaian
+agen atas bahan asing.
+
+**Status himpunan Juliane-Fern sesudah putaran kalibrasi K
+(2026-12-03): HIMPUAN REGRESI.** Putaran kalibrasi K menyetel
+aturan MEMBACA distribusi 85 shot ini melawan label bekunya,
+jadi himpunan ini bukan lagi bahan buta; angka jalan buta di
+atas adalah catatan historis pengukuran pada kode v3.8.1, bukan
+status himpunan hari ini. Jalan regresi kode hasil kalibrasi
+pada himpunan yang sama: **57,6% keseluruhan (49/85), 72,1%
+dari yang diputuskan (49/68)**, BELUM-PUTUS 17 — angka REGRESI
+dalam-himpunan-kalibrasi (membuktikan aturan baru tidak merusak
+dan kelas mati terjangkau), BUKAN akurasi buta. Per kelas pada
+jalan regresi: ARSIP-STILL 7/17 (dari 0/17), kesalahan lintas
+keluarga foto→GENERATE 8 → 1, ANIMATE tetap 0/4 (lihat catatan
+kelas di bawah), ketepatan keluarga rute 67/68 (98,5%) dari
+yang diputuskan. Klaim buta berikutnya butuh bahan baru — video
+yang tidak ikut membentuk aturan mana pun, dengan label manusia
+(bukan agen) dibekukan sebelum alat dijalankan.
+
+**Kelas mati struktural (temuan uji buta, kode v3.8.1):**
+- **ARSIP-STILL 0/17** — alat tidak pernah menerbitkan rute ini:
+  syarat durasi A5-arsip (≥20 dtk) tidak pernah terpenuhi pada
+  tata bahasa shot pendek (shot terpanjang video ini 7,71 dtk);
+  16 dari 17 jatuh ke CARI, 1 ke BELUM-PUTUS.
+- **GENERATE presisi 0/8** — 5 tembakan lewat A2-adegan: penanda
+  diagram positif palsu pada FOTO bertekstur fotografis
+  (entropi 6,77–7,52, blok datar 25–33%); 3 lewat A3-render pada
+  foto gelap/desaturasi.
+- **ANIMATE 0/4** — jendela durasi A2-animate (8–30 dtk) melawan
+  diagram bahan ini (3,90–5,99 dtk): 3 jatuh ke BUAT, 1 ke
+  BELUM-PUTUS.
+
+**Status ketiga kelas sesudah kalibrasi K (jalan regresi pada
+himpunan yang sama, BUKAN jalan buta):** ARSIP-STILL hidup —
+7/17 tertangkap (recall 41% adalah plafon sinyal geser-global
+pada bahan ini; 10 sisanya still berdissolve internal / zoom
+kuat / overlay bergerak, residunya di luar jangkauan tanda
+tangan itu). GENERATE salah tembak tinggal 1 — foto kabin gelap
+yang kembar ciri dengan render sah di semua sumbu v1/V3 yang
+tersedia (kegagalan sisa yang dikenal, dinyatakan bukan
+disembunyikan). ANIMATE tetap 0/4 dengan bukti terukur:
+mengendurkan syarat bukti perubahan isi menangkap mayoritas
+kolam BUAT yang tak terpisahkan pada semua sumbu terukur —
+pembeda sah kelas ini adalah niat naskah, dan jalurnya memang
+sudah ada (override niat mode produksi + vonis protokol V4);
+kelasnya kini terjangkau secara struktural, bukan mati oleh
+jendela.
+
+**Lima sasaran kalibrasi** dari uji buta: (1) syarat durasi
+A5-arsip untuk tata bahasa shot pendek; (2) penjaga A2-adegan —
+penanda diagram tidak boleh menembak pada tekstur fotografis;
+(3) penjaga A3-render terhadap foto gelap/desaturasi; (4)
+jendela durasi A2-animate; (5) langit-langit kepadatan tepi A4
+terhadap pita subtitel bakar. Sasaran (1)–(4) DIKERJAKAN pada
+putaran kalibrasi K 2026-12-03 (aturan baru pada tabel di atas,
+hasil regresi pada paragraf status himpunan); sasaran (5)
+masih terbuka. Uji buta TIDAK bisa diulang pada himpunan ini —
+ia sudah menjadi himpunan regresi; klaim buta berikutnya
+menunggu bahan baru. Status lapis ini tidak berubah oleh
+semua itu: **saran rute bergerbang manusia** — dibaca dua
+keluarga (keluarga cari CARI/ARSIP vs keluarga buat
+BUAT/ANIMATE/GENERATE), alat tepat pada 63/71 (89%) shot yang
+diputuskan pada jalan buta, dan pada jalan regresi sesudah
+kalibrasi 67/68 (98,5%) — angka regresi, bukan bukti kenaikan
+status.
 
 ## Toleransi & cek kandidat
 
@@ -472,7 +691,12 @@ terdekat), `sat_toleransi_pct` 20, `cerah_toleransi_pct` 20
 (keduanya ±% relatif, skala signalstats — kandidat WAJIB diukur
 dengan lintasan ukur yang sama: still dibungkus jadi video pendek
 lalu `ukur_visual.py`), `komposisi_harus` = `sama_atau_setara`,
-`skor_komposisi_min_delta` 15.
+`skor_komposisi_min_delta` 15. Dua kunci mode jangkar menyusul
+belakangan dan berstatus [T] (bukan bagian ratifikasi D3):
+`jangkar_jarak_palet_maks` 20,0 dan `jangkar_faktor_sebar` 1,0 —
+dikalibrasi terhadap himpunan yang diterima user 2026-12-03;
+lihat "Kalibrasi jangkar" pada sub-bab mode `--target jangkar`
+di bawah.
 
 **Lantai absolut [T] (perbaikan T5, 2026-12-03):**
 `sat_lantai_absolut` 2,0 dan `cerah_lantai_absolut` 5,0 (satuan
@@ -536,6 +760,45 @@ lantai absolut berlaku sama); komposisi tidak dinilai pada mode
 ini; cek objek wajib tetap berjalan. Hasil membawa blok
 `jangkar` (palet + kedua median + sumbernya) dan
 `mode_target: "jangkar"`.
+
+**Kalibrasi jangkar (tindak lanjut T5, re-skor 2026-12-03)
+[T].** Re-skor mengukur gerbang terhadap 19 aset Commons final
+recreate — himpunan yang tonalitasnya DITERIMA mata user
+(vonis G-HUMAN 2026-12-03) — dan mode jangkar hanya meloloskan
+**1/13** entri yang diputuskan: pita ±20% dari satu median
+menolak aset yang videonya sendiri terima. Kalibrasi ulang
+(kandidat diukur ulang STANDAR, kedalaman sama; parameter baru
+berlabel [T] — **dikalibrasi terhadap himpunan yang diterima
+user 2026-12-03**, bukan bagian ratifikasi D3):
+- **Palet jangkar = top-5 agregat** (seluruh warna agregat
+  terekam), bukan top-3: top-3 hanya mencakup 77,5% piksel
+  video acuan uji — warna ke-4/5 (11,8% + 10,8%) adalah palet
+  video itu sendiri. Capnya sendiri: `jangkar_jarak_palet_maks`
+  **20,0** ΔE76 (selisih teramati terbesar pada aset diterima
+  16,13; mode shot tetap 12,0).
+- **Suku sebaran pada ambang sat/cerah**: ambang =
+  maks(pita relatif, lantai absolut, `jangkar_faktor_sebar` ×
+  IQR ciri itu antar shot acuan), faktor **1,0** — satu lebar
+  sebaran tengah distribusi acuan, faktor terkecil yang mencapai
+  kesepakatan penuh pada nada (sat acuan uji: IQR 5,95 melawan
+  selisih maks 3,65; cerah: IQR 84,83 melawan 59,0 — video acuan
+  bimodal, rentang cerah shotnya sendiri 34,9–208,0). Blok
+  `jangkar` kini juga mencatat kedua IQR + faktor + cap yang
+  dipakai; entri periksa sat/cerah membawa `ambang_sebar`.
+- **Lantai absolut TIDAK berubah** (sat 2,0 / cerah 5,0):
+  simulasi grid menunjukkan kenaikan lantai sampai 8/20 tidak
+  mengubah satu pun vonis pada himpunan ini — kegagalan mode
+  shot didominasi palet + cerah relatif terhadap shot lama yang
+  menyimpang, dan itu wilayah mode jangkar, bukan lantai.
+- **Hasil sesudah**: mode jangkar **11 LOLOS / 2 GAGAL / 6
+  TIDAK BERLAKU** — 11/11 entri berkegagalan murni nada lolos;
+  2 GAGAL sisa adalah kegagalan **isi** (objek wajib `building`
+  tidak hadir: S07-a, S31-b) yang memang harus tetap GAGAL.
+  Mode shot tidak berubah (3/10/6, terverifikasi identik per
+  entri periksa). Gerbang tetap penasihat di bawah G-FOOTAGE —
+  kalibrasi ini menyelaraskan nada gerbang dengan mata user
+  pada satu himpunan; himpunan produksi berikutnya adalah uji
+  lanjutnya.
 
 **Cek objek wajib (K-penuh).** Bila entri spesifikasi memuat
 `objek_wajib` ber-`daftar` tak kosong DAN data objek kandidat
@@ -626,6 +889,27 @@ Rincian: berkas uji paket K-minimal (`uji-k.md`) dan K-penuh
   toleransi. (3) `ukur_visual.py` menolak folder kerja milik
   video lain (sha256 di `visual.json`; `--paksa` membersihkan)
   — frame basi tidak lagi bisa tercampur antar video (T1).
+- **(Tindak lanjut T1 + T4, re-skor 2026-12-03)** Dua penutup
+  lanjutan: (1) `--paksa` kini menginvalidasi SEMUA artefak
+  turunan folder — penulisan visual.json mulai dari objek kosong
+  (seksi v2 video lama tidak terbawa) dan objek-latar.json
+  dihapus — karena reproduksi re-skor menunjukkan folder bekas
+  `--paksa` masih bisa menerbitkan spesifikasi campuran dua
+  video (palet video baru + kelas cahaya dan objek wajib video
+  lama). Jalan V2/V3 atas folder bekas `--paksa` wajib diulang.
+  (2) `ukur_objek_latar.py` mencatat `sumber.sha_video` dan
+  `keputusan_sumber.py` MENOLAK objek-latar yang cap sha-nya
+  tidak cocok dengan visual.json yang dibaca (kode keluar 2);
+  objek-latar tanpa cap terhadap visual.json bercap juga ditolak
+  (asal-usul tak terbukti); visual.json warisan tanpa cap tetap
+  diterima dengan catatan tertulis. Batas yang diakui tetap:
+  folder warisan 3.6.0 tanpa cap sha dan scenes.csv berdurasi
+  sama masih diterima (frame selalu segar; batas shot bisa saja
+  milik video lain). Akurasi rute sesudah perbaikan T4 diukur
+  ulang pada himpunan Juliane-Fern (jalan buta 2026-12-03;
+  himpunan itu kini berstatus himpunan regresi sesudah kalibrasi
+  K) — lihat sub-bab "Akurasi rute — dua pengukuran"; angka
+  41/56 kini berlabel dalam-sampel.
 
 ---
 

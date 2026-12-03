@@ -24,6 +24,13 @@ visual.json (bidang visual_dalam.sha_video). Jalan V1 pada folder yang visual.js
 sha video LAIN gagal di awal (kode keluar 2) — frame/scenes basi video lain tidak pernah dipakai
 diam-diam. --paksa menimpa: frame contoh + ubin lama dibersihkan dan scenes.csv milik video lama
 dibuang (deteksi ulang lewat --detector). Ekstraksi frame selalu memakai ffmpeg -y.
+INVALIDASI TURUNAN (tindak lanjut T1, re-skor Sonnet 2026-12-03): --paksa yang membuang milik
+video lain (sha berbeda, atau scenes.csv dibuang karena durasinya tak cocok) juga menginvalidasi
+SEMUA artefak turunan folder itu — penulisan visual.json mulai dari objek kosong (seksi v2 dan
+seksi lain milik video lama TIDAK dibawa) dan objek-latar.json dihapus. Jalan V2/V3 atas folder
+itu wajib diulang; spesifikasi campuran dua video tidak bisa terbit dari folder bekas --paksa.
+Di sisi konsumen, keputusan_sumber.py menolak objek-latar yang cap sha-nya tidak cocok dengan
+visual.json yang dibaca.
 Butuh: ffmpeg/ffprobe di PATH (V1); Python 3 dengan numpy, Pillow, opencv (cv2), scikit-learn
 (semua tersedia di venv-analyzer). Skrip memeriksa prasyarat di AWAL dan berhenti dengan pesan jelas.
 """
@@ -45,7 +52,11 @@ FADE_HITAM_LUMA = 10.0     # luminans (0-255) di bawah ini = tenggelam ke hitam
 FADE_PUTIH_LUMA = 245.0
 SINYAL_LEMAH = 0.05        # puncak diff di bawah ini -> sinyal_lemah
 SAPU_PUNCAK_MIN = 0.04
-SAPU_TONJOL_MIN = 0.02     # tonjolan puncak sapuan di atas median diff sekitarnya (kalibrasi uji V1)
+SAPU_TONJOL_MIN = 0.02     # tonjolan puncak sapuan di atas median profil sekitarnya (kalibrasi uji V1)
+SAPU_FPS = 5               # laju sampling sapuan (kalibrasi 2026-12-03: profil perubahan per 0,5 dtk
+                           # dari sampling 5 fps — recall Tambora 40/55 (73%) -> 54/55 (98%), FP tetap 0;
+                           # laporan: workspace/kalibrasi-v1v2.md)
+SAPU_JARAK_MIN = 1.5       # dtk — jarak minimum antar kandidat sapuan terpilih
 SAPU_JARAK_BOUND = 0.8     # dtk — kandidat sapuan dalam jarak ini dari batas scenes.csv dibuang
 JL_GESER = 0.12            # dtk — geser minimum lompatan RMS untuk kandidat J/L-cut
 KERJA_W = 640              # lebar frame contoh (px)
@@ -233,16 +244,29 @@ def kandidat_jl_cut(video, t, ada_audio):
     return None
 
 def sapuan_gradual(video, dur, batas_dikenal):
-    """Sapuan 2 fps seluruh video: puncak lokal profil diff yang menonjol dari lingkungan sekitarnya
-    dan bukan batas scenes.csv -> kandidat batas gradual (dissolve/fade).
+    """Sapuan seluruh video: puncak lokal profil perubahan yang menonjol dari lingkungan
+    sekitarnya dan bukan batas scenes.csv -> kandidat batas gradual (dissolve/fade).
     Berbasis puncak (bukan wilayah-di-atas-ambang) karena still ber-zoom membuat diff dasar
     tidak pernah turun di bawah ambang tetap — kalibrasi uji V1 pada Tambora.
+    Profil (kalibrasi 2026-12-03, laporan workspace/kalibrasi-v1v2.md): sampling SAPU_FPS
+    (5 fps), lalu profil perubahan-per-0,5-dtk = jumlah diff mentah pada jendela 2 langkah
+    terakhir (0,4 dtk) diskala x1,25. Port mentah 5 fps dengan ambang lama justru menurunkan
+    recall (amplitudo per langkah menyusut); profil jendela mengembalikan skala ambang 2 fps
+    sambil menahan resolusi waktu 0,2 dtk sehingga dissolve rapat terpisah. Hasil terukur
+    Tambora: recall 54/55 (98%), presisi bersih (0 kandidat di luar +-2 dtk batas produksi);
+    pilot-A tetap 0 kandidat tambahan. Ambang SAPU_PUNCAK_MIN/SAPU_TONJOL_MIN kini berlaku
+    pada profil jendela, bukan diff mentah.
+    CAVEAT terukur: pada footage bergerak (Fern pilot-hijack, tanpa kunci jawaban) jumlah
+    kandidat naik 14 -> 51 — ke-14 kandidat lama semuanya tertangkap, tetapi presisi
+    tambahan 37-nya TIDAK terukur (puncak gerak internal render lolos semua gerbang yang
+    diuji: tonjolan, lebar, baseline lokal). Kandidat sapuan berkeyakinan 0,6 memang
+    berstatus kandidat; pengetatan menunggu kunci jawaban footage bergerak.
     Kembalikan list dict transisi."""
     import numpy as np
     hasil = []
     with tempfile.TemporaryDirectory() as td:
         run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", video,
-             "-vf", f"fps=2,scale={KECIL_W}:{KECIL_H}", "-q:v", "6", os.path.join(td, "s%05d.jpg")])
+             "-vf", f"fps={SAPU_FPS},scale={KECIL_W}:{KECIL_H}", "-q:v", "6", os.path.join(td, "s%05d.jpg")])
         names = sorted(os.listdir(td))
         import cv2
         grays = []
@@ -252,45 +276,50 @@ def sapuan_gradual(video, dur, batas_dikenal):
         if len(grays) < 6:
             return hasil
         diffs = np.array([np.abs(grays[i + 1] - grays[i]).mean() / 255.0 for i in range(len(grays) - 1)])
-        rata = np.convolve(diffs, np.ones(3) / 3.0, mode="same")
+        # profil perubahan per 0,5 dtk (jendela 2 langkah terakhir @5 fps, diskala ke 0,5 dtk)
+        prof = np.zeros_like(diffs)
+        for i in range(len(diffs)):
+            seg = diffs[max(0, i - 1):i + 1]
+            prof[i] = seg.sum() * (0.5 / (len(seg) / SAPU_FPS))
+        w = int(round(2.0 * SAPU_FPS))  # jendela tonjolan: median profil +-2 dtk
         kandidat = []
-        for i in range(1, len(rata) - 1):
-            if rata[i] < rata[i - 1] or rata[i] < rata[i + 1]:
+        for i in range(1, len(prof) - 1):
+            if prof[i] < prof[i - 1] or prof[i] < prof[i + 1]:
                 continue
-            sekitar = np.concatenate([rata[max(0, i - 4):i], rata[i + 1:i + 5]])
+            sekitar = np.concatenate([prof[max(0, i - w):i], prof[i + 1:i + 1 + w]])
             dasar = float(np.median(sekitar)) if len(sekitar) else 0.0
-            tonjol = float(rata[i] - dasar)
-            if diffs[i] > SAPU_PUNCAK_MIN and tonjol >= SAPU_TONJOL_MIN:
+            tonjol = float(prof[i] - dasar)
+            if prof[i] > SAPU_PUNCAK_MIN and tonjol >= SAPU_TONJOL_MIN:
                 kandidat.append((i, tonjol))
         kandidat.sort(key=lambda x: -x[1])
         dipilih = []
         for i, tonjol in kandidat:
-            t = (i + 1) * 0.5
-            if any(abs(t - (j + 1) * 0.5) < 1.5 for j, _u in dipilih):
+            t = (i + 1) / SAPU_FPS
+            if any(abs(t - (j + 1) / SAPU_FPS) < SAPU_JARAK_MIN for j, _u in dipilih):
                 continue
             dipilih.append((i, tonjol))
         for i, tonjol in sorted(dipilih):
-            t = (i + 1) * 0.5
+            t = (i + 1) / SAPU_FPS
             if any(abs(t - b) <= SAPU_JARAK_BOUND for b in batas_dikenal):
                 continue
             if not (0.3 < t < dur - 0.3):
                 continue
-            # lebar gradual: rentang di sekitar puncak yang diff-nya di atas dasar + 50% tonjolan
-            dasar = float(np.median(np.concatenate([rata[max(0, i - 4):i], rata[i + 1:i + 5]])))
+            # lebar gradual: rentang di sekitar puncak yang profilnya di atas dasar + 50% tonjolan
+            dasar = float(np.median(np.concatenate([prof[max(0, i - w):i], prof[i + 1:i + 1 + w]])))
             amb = dasar + 0.5 * tonjol
             lo = i
-            while lo > 0 and rata[lo - 1] > amb: lo -= 1
+            while lo > 0 and prof[lo - 1] > amb: lo -= 1
             hi = i
-            while hi < len(rata) - 1 and rata[hi + 1] > amb: hi += 1
+            while hi < len(prof) - 1 and prof[hi + 1] > amb: hi += 1
             luma_seg = [grays[k].mean() for k in range(max(0, i - 1), min(len(grays), i + 3))]
             jenis = "dissolve"
             if min(luma_seg) < FADE_HITAM_LUMA: jenis = "fade_dari_ke_hitam"
             elif max(luma_seg) > FADE_PUTIH_LUMA: jenis = "fade_dari_ke_putih"
             hasil.append({"t": round(t, 2), "jenis": jenis, "keyakinan": 0.6,
                           "detail": {"sumber": "sapuan", "profil": "landai",
-                                     "puncak_diff": round(float(diffs[i]), 4),
+                                     "puncak_diff": round(float(prof[i]), 4),
                                      "tonjolan": round(tonjol, 4),
-                                     "durasi_gradual_dtk": round((hi - lo + 1) * 0.5, 2)},
+                                     "durasi_gradual_dtk": round((hi - lo + 1) / SAPU_FPS, 2)},
                           "j_l_cut": None})
     return hasil
 
@@ -357,6 +386,10 @@ def lintasan_signalstats(video):
 # Metode saduran cvflix (komposisi) + rea-video (cahaya), ditulis ulang dengan kode sendiri.
 GARIS_BIN = ("horizontal", "vertikal", "diagonal_naik", "diagonal_turun")
 JARI_TITIK = 0.18          # radius pengaruh titik acuan komposisi, dalam fraksi diagonal frame
+WILAYAH_PUSAT_ACUAN = 0.28  # nilai acuan diagnostik pusat_wilayah (BUKAN ambang label):
+                           # dokumen terpusat Tambora terukur 0,33 pada kalibrasi 2026-12-03;
+                           # aturan label berbasis nilai ini DITOLAK oleh pengukuran yang sama
+                           # (20 frame render udara Fern ikut berbalik) — lihat kalibrasi-v1v2.md
 SIMETRI_SKALA = 64.0       # skala MAD luminans untuk skor simetri (0-255)
 KONTRAS_GESER = 12.75      # geser rasio kontras (5% dari 255) — gaya rasio (P95+g)/(P5+g)
 SUHU_AMBANG = 0.05         # |indeks (R-B)/(R+B)| di atas ini = hangat/dingin
@@ -389,8 +422,27 @@ def metrik_komposisi(gray, blok_datar_pct):
         thirds = float((dekat3 * bobot).sum() / bobot.sum()) if bobot.sum() > 0 else float(dekat3.mean())
         pusat = _kedekatan_titik(xy, bobot, (wdt / 2.0, h / 2.0), diag)
         n_sudut = int(len(xy))
+        # --- keterpusatan berbasis WILAYAH (kalibrasi 2026-12-03): porsi massa sudut yang
+        # titik acuan terdekatnya adalah pusat frame (sel Voronoi pusat dari 5 titik acuan),
+        # dan porsi terbesar di antara empat sel titik sepertiga. Skor titik gagal pada
+        # subjek besar terpusat (sudut membentuk cincin jauh dari kelima titik); porsi
+        # wilayah tetap terbaca pada dokumen/kartu terpusat (Tambora 0,33 = tertinggi di
+        # videonya). Nilai ini DIAGNOSTIK (detail), TIDAK dipakai pemetaan label: aturan
+        # label berbasis nilai ini memperbaiki 1 frame terjudge tetapi membalik 20 frame
+        # render udara Fern (pesawat kecil di tengah lanskap awan) — ditolak oleh
+        # pengukuran yang sama. Empat keluarga fitur lain (momen massa gradien, saliency
+        # spectral-residual, blob Otsu, porsi wilayah geometris) juga diuji dan tidak
+        # memisahkan keluarga subjek-terpusat dari lanskap bertekstur. Lihat
+        # workspace/kalibrasi-v1v2.md; keluarga itu tetap wilayah protokol V4.
+        titik5 = np.array([(wdt / 2.0, h / 2.0)] + titik3, dtype=np.float64)
+        d5 = np.sqrt(((xy[:, None, :] - titik5[None, :, :]) ** 2).sum(axis=2))
+        sel = d5.argmin(axis=1)
+        tot_b = float(bobot.sum())
+        vor = [float(bobot[sel == i].sum() / tot_b) if tot_b > 0 else 0.0 for i in range(5)]
+        pusat_wilayah, thirds_wilayah_maks = vor[0], max(vor[1:])
     else:
         thirds, pusat, n_sudut = 0.0, 0.0, 0
+        pusat_wilayah, thirds_wilayah_maks = 0.0, 0.0
     # --- simetri flip (skala kecil 160 px) ---
     kh_target = max(2, int(160 * h / wdt))
     kecil = cv2.resize(gray, (160, kh_target)).astype(np.float32)
@@ -455,6 +507,8 @@ def metrik_komposisi(gray, blok_datar_pct):
             "keseimbangan": {"kiri_kanan": round(kk, 3), "atas_bawah": round(ab, 3)},
             "teknik_terdekat": teknik,
             "detail": {"sudut": n_sudut, "pusat": round(pusat, 3),
+                       "pusat_wilayah": round(pusat_wilayah, 3),
+                       "thirds_wilayah_maks": round(thirds_wilayah_maks, 3),
                        "simetri_atas_bawah": round(sim_ab, 3),
                        "simetri_mad": {"kiri_kanan": round(mad_kk, 1), "atas_bawah": round(mad_ab, 1)},
                        "garis": {"segmen": nseg, "kekuatan": round(kekuatan_garis, 3), "porsi": porsi},
@@ -614,7 +668,7 @@ def main():
     ap.add_argument("--lapis", choices=["v1", "v2", "v3", "semua"], default="v1",
                     help="lapis yang dijalankan (baku: v1; v3 hidup di skrip terpisah ukur_objek_latar.py — gagal di awal dengan petunjuk; v2 menumpang keluaran v1; semua = v1 lalu v2)")
     ap.add_argument("--paksa", action="store_true",
-                    help="timpa cap kepemilikan folder kerja: bila visual.json/scenes.csv di --out milik video lain (sha berbeda), bersihkan frame + scenes lama dan lanjut (bawaan: gagal di awal, kode keluar 2)")
+                    help="timpa cap kepemilikan folder kerja: bila visual.json/scenes.csv di --out milik video lain (sha berbeda), bersihkan frame + scenes lama, invalidasi semua artefak turunan (seksi v2 visual.json + objek-latar.json dibuang — jalan V2/V3 wajib diulang), dan lanjut (bawaan: gagal di awal, kode keluar 2)")
     ap.add_argument("--model-yunet", default=None,
                     help="path berkas model YuNet (.onnx) untuk wilayah subjek cahaya V2; tanpa ini wilayah ukur = wilayah tertajam (selalu dicatat per frame)")
     ap.add_argument("--kedalaman", choices=["CEPAT", "STANDAR", "DALAM"], default="STANDAR")
@@ -683,6 +737,11 @@ def main():
                   "membersihkan folder ini dan mengukur ulang dari nol.")
         paksa_beda_video = True
         print("PERINGATAN: --paksa — folder kerja milik video lain; frame + scenes lama dibuang.")
+    # Invalidasi turunan (tindak lanjut T1, re-skor 2026-12-03): setiap pembuangan
+    # milik video lain di bawah --paksa juga membatalkan SEMUA artefak turunan
+    # folder (seksi v2/seksi lain visual.json + objek-latar.json) — dieksekusi
+    # sesudah pembersihan frame dan pada penulisan visual.json di bawah.
+    invalidasi_turunan = paksa_beda_video
     scenes_path = os.path.join(WORK, "scenes.csv")
     if paksa_beda_video and os.path.exists(scenes_path):
         os.remove(scenes_path)
@@ -701,9 +760,19 @@ def main():
                       "membuang scenes.csv lama.")
             os.remove(scenes_path)
             print("PERINGATAN: --paksa — scenes.csv lama (durasi tak cocok) dibuang.")
+            invalidasi_turunan = True
     n_bersih = bersihkan_frame_lama(VFR)
     if n_bersih:
         print(f"frame lama dibersihkan dari folder kerja: {n_bersih} berkas (T1)")
+    if invalidasi_turunan:
+        ol_path = os.path.join(WORK, "objek-latar.json")
+        if os.path.exists(ol_path):
+            os.remove(ol_path)
+            print("objek-latar.json lama dibuang (artefak turunan video lain — "
+                  "jalan ukur_objek_latar.py wajib diulang; tindak lanjut T1).")
+        print("PERINGATAN: --paksa menginvalidasi artefak turunan: seksi v2/seksi "
+              "lain visual.json lama tidak dibawa ke hasil baru; jalan V2/V3 atas "
+              "folder ini wajib diulang.")
 
     # ---------- daftar shot ----------
     if not os.path.exists(scenes_path):
@@ -838,9 +907,12 @@ def main():
                "kurva_tone_per_menit": kurva, "distribusi_transisi": distribusi}
 
     # ---------- tulis visual.json (gabung, seksi lain tidak disentuh) ----------
+    # Pengecualian invalidasi turunan: bila --paksa membuang milik video lain,
+    # penulisan mulai dari objek KOSONG — seksi lama (v2 dsb.) milik video lain
+    # tidak boleh terbawa ke video ini (reproduksi campuran re-skor Sonnet).
     vpath = os.path.join(WORK, "visual.json")
     data = {}
-    if os.path.exists(vpath):
+    if os.path.exists(vpath) and not invalidasi_turunan:
         try: data = json.load(open(vpath))
         except Exception: data = {}
     vd = data.setdefault("visual_dalam", {})

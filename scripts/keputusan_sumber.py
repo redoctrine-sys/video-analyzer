@@ -33,7 +33,11 @@ Pakai (mode buat):
   Sonnet 2026-12-03); bidangnya ada supaya gerbang relevansi manusia di
   G-FOOTAGE (footage-finder) menerima klaimnya di berkas yang sama.
   objek-latar.json (keluaran ukur_objek_latar.py, Lapis V3) dicari otomatis di folder
-  yang sama dengan visual.json acuan; --objek-latar menimpanya. Bila ada, bidang
+  yang sama dengan visual.json acuan; --objek-latar menimpanya. Cap sha video
+  sumbernya (sumber.sha_video) WAJIB cocok dengan sha_video visual.json yang dibaca:
+  tidak cocok — atau objek-latar tanpa cap sedangkan visual.json bercap — ditolak
+  (kode keluar 2); spesifikasi campuran dua video tidak diterbitkan (tindak lanjut
+  T1, re-skor Sonnet 2026-12-03). Bila ada, bidang
   objek_wajib + latar pada spesifikasi TERISI dari datanya (Lapis K-penuh); bila tidak
   ada, bidang itu tetap null seperti K-minimal — tidak dikarang. skala_shot tetap null
   di kedua keadaan: pengisinya antre di paket V5-d.
@@ -66,7 +70,22 @@ Pakai (mode cek kandidat):
   - --target jangkar menilai nada kandidat terhadap JANGKAR video acuan (palet
     agregat + median sat/cerah seluruh shot acuan) — untuk shot pencilan yang
     nada shot-nya sendiri menyimpang dari videonya; bawaan --target shot =
-    perilaku lama (target = ciri shot pola acuan).
+    perilaku lama (target = ciri shot pola acuan). Kalibrasi 2026-12-03
+    (tindak lanjut T5): palet jangkar = seluruh warna agregat terekam (top-5)
+    dengan cap sendiri jangkar_jarak_palet_maks 20,0 [T], dan ambang sat/cerah
+    jangkar = maks(pita relatif, lantai, jangkar_faktor_sebar 1,0 [T] x IQR
+    antar-shot acuan) — dikalibrasi terhadap himpunan yang diterima user
+    2026-12-03 (mode jangkar 1/13 -> 11/13 diputuskan; 2 sisa = gagal isi).
+Kalibrasi kelas rute mati (uji buta Juliane-Fern, 2026-12-03; laporan
+kalibrasi-lapis-k.md): (1) ARSIP-STILL tidak lagi dipicu durasi >= 20 dtk —
+pemicunya kelas isi fotografis + presentasi still dari bidang `gerak`
+objek-latar (residu + rasio gerak kamera global); tanpa data gerak kelas ini
+tidak diputuskan di A5. (2) GENERATE dijaga bukti foto: penanda diagram
+diveto bila noise_sigma >= NOISE_FOTO_MIN (grain foto), dan permukaan A3
+diperketat (sangat datar ATAU lembut — foto gelap bertajam tinggi bukan
+render). (3) Jendela A2-animate dilebarkan ke 3,5–30 dtk mengikuti distribusi
+durasi diagram kedua himpunan uji. (4) objek_wajib menyaring label derau
+bawaan pada shot diagram (kepercayaan + konsistensi antar frame DINO).
 
 Prasyarat diperiksa di AWAL; kekurangan berhenti dengan pesan jelas + kode keluar 2
 (pola skrip analyzer lain). Tanpa dependensi di luar pustaka standar.
@@ -79,18 +98,41 @@ def gagal(msg):
 # ---------- ambang aturan (references/visual-dalam.md bagian Lapis K; kalibrasi berjalan) ----------
 SAT_RENDER_MAKS = 10.0        # saturasi rata-rata maksimum pola render (skala signalstats 0-255)
 ENTROPI_RENDER_MIN = 5.5      # entropi minimum pola render (render Fern rinci, bukan kartu datar)
-DATAR_RENDER_MIN = 20.0       # blok datar minimum jalur render-A (permukaan flat-shaded)
-TAJAM_RENDER_MAKS = 1000.0    # ketajaman Laplacian maksimum jalur render-B (render lembut)
+DATAR_RENDER_MIN = 55.0       # [T kalibrasi 2026-12-03] blok datar minimum jalur render-A: permukaan
+                              # render flat-shaded yang meyakinkan itu SANGAT datar. Pita lama 20%
+                              # menelan foto gelap bertekstur (uji buta Juliane-Fern: 3 foto
+                              # malam/petir bertajam 3134–4757 lolos A3 sebagai "render")
+TAJAM_RENDER_MAKS = 1700.0    # [T kalibrasi 2026-12-03] ketajaman Laplacian maksimum jalur render-B
+                              # (render lembut). Render Fern terukur <= 1648 kecuali satu pencilan
+                              # tajam (7343, gugur ke CARI — biaya tercatat di laporan kalibrasi)
 ENTROPI_ADEGAN_DIAGRAM_MIN = 6.0  # diagram berentropi ini = adegan dengan layar diegetik
 DATAR_ADEGAN_DIAGRAM_MAKS = 50.0
+NOISE_FOTO_MIN = 1.0          # [T kalibrasi 2026-12-03] noise_sigma >= ini = bukti tekstur foto
+                              # (grain sensor): memveto penanda diagram untuk A2-adegan. Render
+                              # Fern terukur <= 0,83; foto yang salah tembak A2 bernoise 1,47–3,19
 DATAR_KARTU_MIN = 60.0        # kartu/grafis datar: blok datar minimum
 ENTROPI_KARTU_MAKS = 3.0
 TEPI_KARTU_MAKS = 0.02
 TEPI_FOTO_MIN = 0.05          # kepadatan tepi minimum pola fotografis
-DURASI_ARSIP_MIN = 20.0       # hold sepanjang ini pada pola foto = still yang ditahan
-DURASI_ANIMATE_MIN = 8.0      # diagram selama ini + isi bervariasi = grafik terbangun
+RESIDU_STILL_MAKS = 6.5       # [T kalibrasi 2026-12-03] residu gerak (skala 0–255, dari bidang
+                              # gerak objek-latar) maksimum presentasi still — pemicu ARSIP baru
+RASIO_GERAK_GLOBAL_MAKS = 0.30  # [T kalibrasi 2026-12-03] residu/mentah <= ini = gerak didominasi
+                              # gerak kamera global atas still, bukan gerak lokal isi
+DURASI_ANIMATE_MIN = 3.5      # [T kalibrasi 2026-12-03] diagram selama ini + isi bervariasi = grafik
+                              # terbangun. Jendela lama 8 dtk membuat kelas mati pada tata bahasa
+                              # shot pendek: durasi diagram Tambora 3,88–7,91 dtk (semua < 8) dan
+                              # diagram beranimasi Juliane-Fern 3,90–5,99 dtk
 DURASI_ANIMATE_MAKS = 30.0    # di atas ini shot detektor = bundel kartu statis, bukan satu grafik
 DATAR_ANIMATE_MIN = 40.0      # blok datar minimum: satu bidang grafik, bukan bundel adegan
+LABEL_DERAU = ("building", "animal", "computer screen")  # label prompt bawaan yang terbukti
+                              # berderau pada grafis (uji V3/K-penuh: building/animal pada puluhan
+                              # grafis Tambora; "computer screen" pada 69/76 shot Fern)
+SKOR_DERAU_MIN = 0.50         # [T] kepercayaan minimum label derau pada shot diagram: derau grafis
+                              # terukur <= 0,47 (building); deteksi asli mencapai 0,72
+FRAME_DERAU_MIN = 2           # [T] label derau pada shot diagram wajib hadir di >= sekian frame
+                              # DINO (konsistensi antar frame contoh). Pada jatah bawaan 1
+                              # frame/shot syarat ini tidak pernah terpenuhi -> label gugur:
+                              # konservatif dan disengaja (konsistensi tak terbukti = derau)
 
 JALUR_CREATE = ("BUAT prosedural", "GENERATE AI", "ANIMATE kode")
 KOSAKATA_KOMPOSISI = {"symmetric", "diagonal_dominance", "rule_of_thirds", "center",
@@ -110,6 +152,19 @@ TOLERANSI_BAWAAN = {
     # (= pita relatif pada cerah 25; ±2% skala penuh 0-255).
     "sat_lantai_absolut": 2.0,     # [T] satuan signalstats 0-255
     "cerah_lantai_absolut": 5.0,   # [T] satuan signalstats 0-255
+    # Kalibrasi mode jangkar [T] (tindak lanjut T5, re-skor 2026-12-03 —
+    # dikalibrasi terhadap himpunan 19 aset Commons final recreate yang
+    # tonalitasnya DITERIMA user 2026-12-03): target jangkar adalah KELUARGA
+    # nada satu video, bukan satu shot — palet target = seluruh warna agregat
+    # terekam (top-5; top-3 lama hanya mencakup 77,5% piksel video acuan uji)
+    # dengan cap ΔE sendiri, dan ambang sat/cerah = maks(pita relatif, lantai,
+    # faktor_sebar x IQR ciri itu antar shot acuan). Faktor 1,0 = satu lebar
+    # sebaran tengah distribusi acuan; faktor terkecil yang membuat gerbang
+    # sependapat dengan penerimaan user pada seluruh entri nada himpunan
+    # kalibrasi (selisih teramati terbesar: sat 3,65 vs pita 5,95; cerah 59,0
+    # vs pita 84,83). Mode shot tidak berubah (cap 12 + target shot sendiri).
+    "jangkar_jarak_palet_maks": 20.0,  # [T] ΔE76 ke warna agregat terdekat (top-5)
+    "jangkar_faktor_sebar": 1.0,       # [T] pengali IQR acuan untuk pita sat/cerah jangkar
     "komposisi_harus": "sama_atau_setara",
     "skor_komposisi_min_delta": 15,
 }
@@ -258,13 +313,25 @@ def muat_objek_latar(path_eksplisit, visual_json_path, sebutan="acuan"):
     """Muat objek-latar.json (keluaran ukur_objek_latar.py, Lapis V3).
 
     Dicari di folder yang sama dengan visual.json, kecuali path_eksplisit disebut.
-    Mengembalikan (peta_shot, pita_std, sumber_path):
+    Mengembalikan (peta_shot, pita_std, sumber_path, catatan_sha, stats_label):
       peta_shot: {nomor_shot: entri shot objek-latar} atau None bila berkas tidak ada
       pita_std:  {nomor_shot: {"min","maks","rerata"}} dari std MENTAH per frame
                  (dihitung dari seksi frame berkas yang sama — bukan ukuran baru)
       sumber_path: path berkas yang dipakai (None bila tidak ada)
+      catatan_sha: catatan verifikasi cap sha (hanya terisi bila visual.json
+                 tidak membawa cap sha sehingga verifikasi tidak bisa berjalan)
+      stats_label: {nomor_shot: {label: {"skor_maks","n_frame"}}} dari deteksi
+                 per frame (untuk saringan derau objek_wajib pada shot diagram)
     Berkas disebut eksplisit tetapi hilang/rusak strukturnya = gagal di awal;
-    berkas bawaan yang tidak ada BUKAN kegagalan (perilaku K-minimal berlaku)."""
+    berkas bawaan yang tidak ada BUKAN kegagalan (perilaku K-minimal berlaku).
+
+    VERIFIKASI CAP SHA (tindak lanjut T1, re-skor Sonnet 2026-12-03): objek-latar
+    wajib terbukti milik video yang sama dengan visual.json yang dibaca —
+    sumber.sha_video objek-latar dibandingkan dengan visual_dalam.sha_video:
+      - keduanya ada dan BERBEDA -> gagal (kode keluar 2): objek-latar video lain;
+      - objek-latar tanpa cap sedangkan visual.json bercap -> gagal: asal-usul
+        tidak terbukti, jalan ukur_objek_latar.py wajib diulang;
+      - visual.json tanpa cap (berkas lama) -> diterima DENGAN catatan tertulis."""
     if path_eksplisit:
         path = path_eksplisit
         if not os.path.exists(path):
@@ -273,10 +340,36 @@ def muat_objek_latar(path_eksplisit, visual_json_path, sebutan="acuan"):
         path = os.path.join(os.path.dirname(os.path.abspath(visual_json_path)),
                             "objek-latar.json")
         if not os.path.exists(path):
-            return None, {}, None
+            return None, {}, None, None, {}
     d = muat_json(path, f"objek-latar.json {sebutan}")
     if not isinstance(d, dict) or not isinstance(d.get("shot"), list):
         gagal(f"{path} tidak punya daftar 'shot' — bukan keluaran ukur_objek_latar.py")
+    # --- verifikasi cap sha terhadap visual.json yang dibaca ---
+    sumber_ol = d.get("sumber")
+    ol_sha = sumber_ol.get("sha_video") if isinstance(sumber_ol, dict) else None
+    vis_sha = None
+    try:
+        with open(visual_json_path, encoding="utf-8") as f:
+            vis_sha = (json.load(f).get("visual_dalam") or {}).get("sha_video")
+    except Exception:
+        vis_sha = None
+    catatan_sha = None
+    if ol_sha and vis_sha and ol_sha != vis_sha:
+        gagal(f"objek-latar.json {sebutan} ({path}) mencatat sha video sumber "
+              f"{ol_sha[:12]}… tetapi visual.json yang dibaca ({visual_json_path}) "
+              f"mencatat sha_video {vis_sha[:12]}… — objek-latar itu milik video "
+              "LAIN; menolak menurunkan keluaran campuran dua video (T1). "
+              "Jalankan ukur_objek_latar.py pada visual.json ini.")
+    if not ol_sha and vis_sha:
+        gagal(f"objek-latar.json {sebutan} ({path}) tidak mencatat sha video "
+              "sumber (dibuat sebelum cap sha Lapis V3) sedangkan visual.json "
+              f"yang dibaca mencatat sha_video {vis_sha[:12]}… — asal-usul "
+              "objek-latar tidak bisa dibuktikan milik video yang sama; "
+              "jalankan ulang ukur_objek_latar.py pada visual.json ini (T1).")
+    if not vis_sha:
+        catatan_sha = ("cap sha objek-latar tidak terverifikasi: visual.json "
+                       f"{visual_json_path} tidak mencatat sha_video (berkas "
+                       "lama) — objek-latar diterima dengan catatan ini (T1)")
     peta = {}
     for e in d["shot"]:
         if not isinstance(e, dict) or not isinstance(e.get("shot"), int):
@@ -292,7 +385,25 @@ def muat_objek_latar(path_eksplisit, visual_json_path, sebutan="acuan"):
     pita_std = {n: {"min": round(min(v), 3), "maks": round(max(v), 3),
                     "rerata": round(sum(v) / len(v), 3)}
                 for n, v in pita.items()}
-    return peta, pita_std, path
+    # statistik label per shot dari seksi frame (untuk saringan derau objek_wajib):
+    # {nomor_shot: {label: {"skor_maks", "n_frame"}}} — n_frame = cacah frame DINO
+    # (frame yang inventarisnya terisi) tempat label itu hadir; skor dari deteksi
+    # per frame berkas yang sama, bukan ukuran baru.
+    stats = {}
+    for f in d.get("frame") or []:
+        if not isinstance(f, dict) or not isinstance(f.get("objek"), list):
+            continue
+        per = stats.setdefault(f.get("shot"), {})
+        for lab in {det.get("label") for det in f["objek"] if isinstance(det, dict)}:
+            if lab is None:
+                continue
+            e = per.setdefault(lab, {"skor_maks": 0.0, "n_frame": 0})
+            e["n_frame"] += 1
+        for det in f["objek"]:
+            if isinstance(det, dict) and isinstance(det.get("skor"), (int, float)):
+                e = per.setdefault(det.get("label"), {"skor_maks": 0.0, "n_frame": 0})
+                e["skor_maks"] = max(e["skor_maks"], det["skor"])
+    return peta, pita_std, path, catatan_sha, stats
 
 # ---------- penurunan ciri per shot acuan ----------
 
@@ -329,16 +440,36 @@ STATUS_KEDALAMAN = ("DESKRIPTIF — bukan gerbang lolos/gagal. Pita std mentah b
                     "menggambar relief semu pada grafis). std_ternormalisasi + "
                     "lapis_jelas sah sebagai pembanding relatif dalam satu video.")
 
-def objek_wajib_dari_v3(v3):
+def objek_wajib_dari_v3(v3, diagram=False, stats=None):
     """Bangun bidang objek_wajib dari entri shot objek-latar.json (None bila shot
     tidak punya entri V3). Entri V3 ada tetapi inventaris kosong -> daftar kosong
-    (terukur: tidak ada objek yang lolos ambang deteksi), BUKAN null."""
+    (terukur: tidak ada objek yang lolos ambang deteksi), BUKAN null.
+
+    SARINGAN DERAU (kalibrasi 2026-12-03): pada shot berpenanda diagram, label
+    dari daftar derau bawaan (LABEL_DERAU) hanya masuk bila kepercayaannya
+    tinggi (skor_maks >= SKOR_DERAU_MIN) DAN konsisten antar frame contoh
+    (hadir di >= FRAME_DERAU_MIN frame DINO) menurut statistik per frame
+    objek-latar; selain itu label dicatat di "label_disaring_derau", tidak
+    dibuang diam-diam. Pada jatah bawaan 1 frame/shot syarat konsistensi tidak
+    pernah terpenuhi — label derau pada grafis gugur semua (disengaja)."""
     if v3 is None:
         return None
-    daftar = [{"label": o["label"], "jumlah": o["jumlah"], "porsi_layar": o["porsi_layar"]}
-              for o in (v3.get("objek") or [])]
-    return {"sumber": "objek-latar.json (Lapis V3 — Grounding DINO tiny)",
-            "daftar": daftar, "catatan": CAVEAT_OBJEK}
+    daftar, disaring = [], []
+    for o in (v3.get("objek") or []):
+        lab = o["label"]
+        if diagram and lab in LABEL_DERAU:
+            st = (stats or {}).get(lab) or {}
+            if not (st.get("skor_maks", 0.0) >= SKOR_DERAU_MIN
+                    and st.get("n_frame", 0) >= FRAME_DERAU_MIN):
+                disaring.append(lab)
+                continue
+        daftar.append({"label": lab, "jumlah": o["jumlah"],
+                       "porsi_layar": o["porsi_layar"]})
+    hasil = {"sumber": "objek-latar.json (Lapis V3 — Grounding DINO tiny)",
+             "daftar": daftar, "catatan": CAVEAT_OBJEK}
+    if disaring:
+        hasil["label_disaring_derau"] = disaring
+    return hasil
 
 def latar_dari_v3(v3, pita):
     """Bangun bidang latar dari entri shot objek-latar.json (None bila shot tidak
@@ -365,10 +496,12 @@ def latar_dari_v3(v3, pita):
         "sumber": "objek-latar.json (Lapis V3 — Places365 + Depth Anything V2 Small)",
     }
 
-def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol, v3=None, pita=None):
+def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol, v3=None, pita=None,
+              stats=None):
     """Turunkan ciri_spesifikasi + bahan aturan dari satu shot acuan.
-    v3/pita: entri shot + pita std mentah dari objek-latar.json (Lapis K-penuh);
-    tanpa keduanya objek_wajib/latar tetap null (perilaku K-minimal)."""
+    v3/pita/stats: entri shot + pita std mentah + statistik label per frame dari
+    objek-latar.json (Lapis K-penuh); tanpa ketiganya objek_wajib/latar/gerak
+    tetap null (perilaku K-minimal)."""
     n = shot_v1["shot"]
     a2 = v2_shot or {}
     label_v2 = a2.get("teknik_dominan")
@@ -381,7 +514,16 @@ def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol, v3=None, pita=None):
     kontras = a2.get("rasio_kontras_median")
     kelas_cahaya = None
     if kontras is not None:
-        kelas_cahaya = f"kontras_{kelas_kontras(kontras)}_{a2.get('kelembutan_dominan', '?')}"
+        # Kelembutan DICABUT dari kelas_cahaya (kalibrasi 2026-12-03, laporan
+        # workspace/kalibrasi-v1v2.md): distribusi gradien_tepi pada 261 frame uji
+        # jenuh di kelas "keras" pada SEMUA pilihan wilayah ukur (tertajam/seluruh
+        # frame/sepertiga tengah — median 59-156 melawan ambang keras 25), karena
+        # rata-rata gradien Sobel pada piksel tepi Canny mengukur kontras tepi yang
+        # memang terdeteksi, bukan kelembutan tepi bayangan. Mengkalibrasi ulang
+        # ambang dari distribusi itu hanya mengganti nama kuantil. Angka mentah
+        # gradien_tepi tetap terbit di seksi v2 sebagai statistik kontras tepi;
+        # ia tidak lagi menyamar sebagai ciri cahaya di brief_create.
+        kelas_cahaya = f"kontras_{kelas_kontras(kontras)}"
     diagram = "diagram" in (shot_v1.get("penanda") or [])
     if prot:
         if prot.get("vonis_diagram") == "bukan_diagram":
@@ -412,8 +554,9 @@ def ciri_shot(vd, shot_v1, v2_shot, v2_frames, prot, tol, v3=None, pita=None):
         "durasi_dtk": round(shot_v1["rentang"][1] - shot_v1["rentang"][0], 2),
         "rentang": shot_v1["rentang"],
         "skala_shot": None,
-        "objek_wajib": objek_wajib_dari_v3(v3),
+        "objek_wajib": objek_wajib_dari_v3(v3, diagram=diagram, stats=stats),
         "latar": latar_dari_v3(v3, pita),
+        "gerak": (v3.get("gerak") if isinstance(v3, dict) else None),
     }
     # variasi label frame v2 di dalam shot (proksi isi terbangun/bergerak parametrik)
     labels = [f["teknik_terdekat"] for f in v2_frames]
@@ -449,8 +592,20 @@ def putuskan(ciri, prot):
         return ("BUAT prosedural",
                 "frame contoh nyaris kosong (ketajaman 0, entropi ≈ 0): pola kartu hitam/transisi — "
                 "tidak ada isi yang bisa dicari", "A1-kosong")
-    # A2 — diagram/grafik (penanda v1 sesudah koreksi protokol)
-    if ciri["penanda_diagram"]:
+    # Veto penanda diagram oleh bukti foto (kalibrasi 2026-12-03): penanda v1
+    # positif-palsu pada foto berstruktur tepi kuat (entropi tinggi) — grain
+    # sensor (noise_sigma) adalah bukti tekstur foto yang tidak dimiliki
+    # render/grafik bersih. Penanda diveto -> shot dinilai sebagai foto di
+    # A3/A5, bukan adegan diegetik di A2. (Vonis protokol V4 sudah lebih dulu
+    # diterapkan pada ciri.penanda_diagram di ciri_shot.)
+    diagram = ciri["penanda_diagram"]
+    veto_diagram = False
+    if (diagram and t["entropi"] >= ENTROPI_ADEGAN_DIAGRAM_MIN
+            and t["noise_sigma"] >= NOISE_FOTO_MIN):
+        diagram = False
+        veto_diagram = True
+    # A2 — diagram/grafik (penanda v1 sesudah koreksi protokol + veto bukti foto)
+    if diagram:
         if t["entropi"] >= ENTROPI_ADEGAN_DIAGRAM_MIN and t["blok_datar_pct"] < DATAR_ADEGAN_DIAGRAM_MAKS:
             return ("GENERATE AI",
                     f"penanda diagram aktif tetapi entropi tinggi ({t['entropi']}) dan blok datar "
@@ -468,7 +623,8 @@ def putuskan(ciri, prot):
                 f"penanda diagram v1 aktif (blok datar {t['blok_datar_pct']}%, kepadatan tepi "
                 f"{t['kepadatan_tepi']}): diagram/peta/bagan berkarakter datar sederhana — "
                 "dibuat prosedural mengikuti karakter terukurnya", "A2-diagram")
-    # A3 — render 3D spesifik (desaturasi + permukaan datar ATAU render lembut)
+    # A3 — render 3D spesifik (desaturasi + permukaan SANGAT datar ATAU render
+    # lembut; ambang permukaan dikalibrasi ulang 2026-12-03 — lihat konstanta)
     if (ciri["sat_rata"] <= SAT_RENDER_MAKS and t["entropi"] >= ENTROPI_RENDER_MIN
             and (t["blok_datar_pct"] >= DATAR_RENDER_MIN or t["tajam"] <= TAJAM_RENDER_MAKS)):
         pemicu = (f"blok datar {t['blok_datar_pct']}%" if t["blok_datar_pct"] >= DATAR_RENDER_MIN
@@ -484,16 +640,32 @@ def putuskan(ciri, prot):
                 f"blok datar {t['blok_datar_pct']}% dengan entropi {t['entropi']} dan tepi "
                 f"{t['kepadatan_tepi']}: kartu/grafik vektor datar (penanda diagram luput) — "
                 "dibuat prosedural", "A4-kartu-datar")
-    # A5 — fotografis: tekstur foto kaya tepi
+    # A5 — fotografis: tekstur foto kaya tepi. ARSIP dipicu kelas isi +
+    # presentasi (kalibrasi 2026-12-03), BUKAN durasi: syarat lama >= 20 dtk
+    # membuat kelas mati struktural pada tata bahasa shot pendek (shot
+    # terpanjang himpunan uji buta 7,71 dtk; 0/17 label ARSIP terjangkau).
+    # Presentasi still terbaca dari bidang gerak Lapis V3 (objek-latar):
+    # residu kecil + rasio residu/mentah kecil = gerak antar frame contoh
+    # nyaris seluruhnya gerak kamera global atas foto yang ditahan. Tanpa
+    # data gerak (K-minimal) ARSIP tidak diputuskan di cabang ini.
     if t["kepadatan_tepi"] >= TEPI_FOTO_MIN:
-        if ciri["durasi_dtk"] >= DURASI_ARSIP_MIN:
+        g = ciri.get("gerak") or {}
+        if (isinstance(g.get("residu"), (int, float))
+                and isinstance(g.get("rasio"), (int, float))
+                and g["residu"] <= RESIDU_STILL_MAKS
+                and g["rasio"] <= RASIO_GERAK_GLOBAL_MAKS):
             return ("ARSIP-STILL",
-                    f"kepadatan tepi {t['kepadatan_tepi']} (fotografis) dan ditahan "
-                    f"{ciri['durasi_dtk']} dtk: pola foto/still yang memang ditahan — "
-                    "dicari berkas arsip/still-nya", "A5-arsip")
-        return ("CARI",
-                f"kepadatan tepi {t['kepadatan_tepi']} (tekstur fotografis): pola generik "
-                "yang bisa dipenuhi stok/arsip bergerak", "A5-cari")
+                    f"kepadatan tepi {t['kepadatan_tepi']} (fotografis) dan gerak "
+                    f"antar frame contoh nyaris seluruhnya gerak kamera global "
+                    f"(residu {g['residu']}, rasio {g['rasio']}): pola foto/still "
+                    "yang ditahan sebagai presentasi — dicari berkas "
+                    "arsip/still-nya", "A5-arsip")
+        alasan_cari = (f"kepadatan tepi {t['kepadatan_tepi']} (tekstur fotografis): "
+                       "pola generik yang bisa dipenuhi stok/arsip bergerak")
+        if veto_diagram:
+            alasan_cari += (f"; penanda diagram diveto oleh bukti foto "
+                            f"(noise_sigma {t['noise_sigma']} >= {NOISE_FOTO_MIN})")
+        return ("CARI", alasan_cari, "A5-cari")
     # A6 — bawaan (perbaikan T4): "tidak tahu" TIDAK lagi diterjemahkan menjadi CARI.
     # Akurasi A6-bawaan lama 1/10 di produksi (9 grafis jatuh ke CARI) — vonis jatuh ke
     # BELUM-PUTUS: wajib catatan protokol V4 sebelum manusia memutuskan di G-FOOTAGE.
@@ -549,6 +721,8 @@ def entri_spesifikasi(shot_produksi, pola_label, ciri, tol, prot, klaim=None):
                       "cerah_toleransi_pct": tol["cerah_toleransi_pct"],
                       "sat_lantai_absolut": tol["sat_lantai_absolut"],
                       "cerah_lantai_absolut": tol["cerah_lantai_absolut"],
+                      "jangkar_jarak_palet_maks": tol["jangkar_jarak_palet_maks"],
+                      "jangkar_faktor_sebar": tol["jangkar_faktor_sebar"],
                       "komposisi_harus": tol["komposisi_harus"]},
         "brief_create": buat_brief(ciri, jalur, pola_label) if jalur in JALUR_CREATE else None,
         "toleransi_status": STEMPEL_TOLERANSI,
@@ -624,7 +798,7 @@ def cek_objek_kandidat(a, e, nomor_shot_kandidat):
                                    "kandidat — cek objek DILEWATI (bukan dianggap lolos); "
                                    "jalankan ukur_objek_latar.py pada kandidat untuk "
                                    "mengaktifkannya"}
-    peta, _pita, _sumber = muat_objek_latar(path, a.cek, sebutan="kandidat")
+    peta, _pita, _sumber, _catatan_sha, _stats = muat_objek_latar(path, a.cek, sebutan="kandidat")
     entri_k = peta.get(nomor_shot_kandidat) if peta else None
     if entri_k is None and peta:
         entri_k = peta[sorted(peta)[0]]
@@ -647,8 +821,11 @@ def cek_objek_kandidat(a, e, nomor_shot_kandidat):
                         "lolos": hadir})
         if not hadir:
             hilang.append(o["label"])
-    return periksa, {"status": "dijalankan", "sumber": path,
-                     "inventaris_kandidat": sorted(label_k), "objek_hilang": hilang}
+    ringkasan_objek = {"status": "dijalankan", "sumber": path,
+                       "inventaris_kandidat": sorted(label_k), "objek_hilang": hilang}
+    if _catatan_sha:
+        ringkasan_objek["catatan_sha"] = _catatan_sha
+    return periksa, ringkasan_objek
 
 def mode_cek(a):
     spec = muat_json(a.spec, "berkas spesifikasi")
@@ -715,38 +892,71 @@ def mode_cek(a):
                 return None
             m = len(vals) // 2
             return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2.0
-        palet_j = [p["hex"] for p in (vd_ref["v1"].get("agregat", {}).get("palet") or [])[:3]]
+        def persentil(vals, q):
+            vals = sorted(v for v in vals if v is not None)
+            if not vals:
+                return None
+            pos = q * (len(vals) - 1); lo = int(pos); hi = min(lo + 1, len(vals) - 1)
+            return vals[lo] + (vals[hi] - vals[lo]) * (pos - lo)
+        def iqr(vals):
+            q1, q3 = persentil(vals, 0.25), persentil(vals, 0.75)
+            return None if q1 is None or q3 is None else q3 - q1
+        # palet jangkar = SELURUH warna agregat terekam (top-5 kmeans), bukan
+        # top-3: top-3 hanya mencakup 77,5% piksel video acuan uji kalibrasi —
+        # warna ke-4/5 adalah palet video itu sendiri (kalibrasi 2026-12-03).
+        palet_j = [p["hex"] for p in (vd_ref["v1"].get("agregat", {}).get("palet") or [])[:5]]
         if not palet_j:
             gagal("visual.json acuan tidak punya palet agregat — --target jangkar tidak bisa dihitung")
         jangkar = {"palet": palet_j,
                    "sat_median": median([s["sat_rata"] for s in shots_ref]),
                    "cerah_median": median([s["cerah_rata"] for s in shots_ref]),
+                   "sat_iqr": iqr([s["sat_rata"] for s in shots_ref]),
+                   "cerah_iqr": iqr([s["cerah_rata"] for s in shots_ref]),
+                   "faktor_sebar": tol.get("jangkar_faktor_sebar",
+                                           TOLERANSI_BAWAAN["jangkar_faktor_sebar"]),
+                   "jarak_palet_maks": tol.get("jangkar_jarak_palet_maks",
+                                               TOLERANSI_BAWAAN["jangkar_jarak_palet_maks"]),
                    "sumber": path_ref}
         target_palet = palet_j
         target_sat = jangkar["sat_median"]; target_cerah = jangkar["cerah_median"]
     else:
         target_palet = c["palet_target"]; target_sat = c["sat_rata"]; target_cerah = c["cerah_rata"]
     periksa = []
-    # palet: ΔE76 warna dominan kandidat ke warna target terdekat
+    # palet: ΔE76 warna dominan kandidat ke warna target terdekat; mode jangkar
+    # memakai capnya sendiri (targetnya keluarga warna satu video, top-5 agregat)
+    cap_palet = jangkar["jarak_palet_maks"] if jangkar else tol["jarak_palet_maks"]
     dom_k = kv1["palet"][0]["hex"]
     jarak = min(delta_e76(dom_k, h) for h in target_palet)
     periksa.append({"ciri": "jarak_palet", "target": target_palet, "kandidat": dom_k,
-                    "selisih": round(jarak, 2), "ambang": tol["jarak_palet_maks"],
+                    "selisih": round(jarak, 2), "ambang": cap_palet,
                     "gerbang": True,
-                    "lolos": jarak <= tol["jarak_palet_maks"]})
-    # sat/cerah: ambang = maks(pita relatif, lantai absolut [T]) — perbaikan T5
+                    "lolos": jarak <= cap_palet})
+    # sat/cerah: ambang = maks(pita relatif, lantai absolut [T]) — perbaikan T5;
+    # mode jangkar menambah suku sebaran: faktor_sebar x IQR ciri itu antar shot
+    # acuan (kalibrasi 2026-12-03 — pita ±20% dari SATU median terlalu sempit
+    # untuk video yang nada shot-shotnya sendiri menyebar lebar/bimodal)
     lantai = {"sat_rata": tol.get("sat_lantai_absolut", TOLERANSI_BAWAAN["sat_lantai_absolut"]),
               "cerah_rata": tol.get("cerah_lantai_absolut", TOLERANSI_BAWAAN["cerah_lantai_absolut"])}
+    sebar = {"sat_rata": None, "cerah_rata": None}
+    if jangkar:
+        for kunci, iq in (("sat_rata", jangkar["sat_iqr"]), ("cerah_rata", jangkar["cerah_iqr"])):
+            if iq is not None:
+                sebar[kunci] = jangkar["faktor_sebar"] * iq
     nilai_target = {"sat_rata": target_sat, "cerah_rata": target_cerah}
     for ciri_nama, kunci_tol in (("sat_rata", "sat_toleransi_pct"), ("cerah_rata", "cerah_toleransi_pct")):
         target = nilai_target[ciri_nama]; kand = kv1[ciri_nama]
         relatif = abs(target) * tol[kunci_tol] / 100.0
         batas = max(relatif, lantai[ciri_nama])
-        periksa.append({"ciri": ciri_nama, "target": target, "kandidat": kand,
+        if sebar[ciri_nama] is not None:
+            batas = max(batas, sebar[ciri_nama])
+        entri_periksa = {"ciri": ciri_nama, "target": target, "kandidat": kand,
                         "selisih": round(abs(kand - target), 2),
                         "ambang": round(batas, 2), "ambang_relatif": round(relatif, 2),
                         "lantai_absolut": lantai[ciri_nama], "gerbang": True,
-                        "lolos": abs(kand - target) <= batas})
+                        "lolos": abs(kand - target) <= batas}
+        if sebar[ciri_nama] is not None:
+            entri_periksa["ambang_sebar"] = round(sebar[ciri_nama], 2)
+        periksa.append(entri_periksa)
     # kelas komposisi: PERINGATAN, bukan gerbang (perbaikan T5 — label berayun antar
     # kedalaman ukur; di produksi berkas identik pernah GAGAL oleh ciri ini)
     peringatan = []
@@ -812,7 +1022,7 @@ def mode_buat(a):
     tol, sumber_tol = muat_toleransi(a.toleransi)
     protokol, sumber_prot = muat_protokol(a.protokol)
     teks_shot, sumber_teks = muat_teks_shot(a.teks_shot)
-    peta_v3, pita_v3, sumber_v3 = muat_objek_latar(a.objek_latar, a.visual_json)
+    peta_v3, pita_v3, sumber_v3, catatan_sha_v3, stats_v3 = muat_objek_latar(a.objek_latar, a.visual_json)
     v2_shot = {s["shot"]: s for s in vd["v2"].get("shot", [])}
     v2_frame = {}
     for f in vd["v2"].get("frame", []):
@@ -822,7 +1032,8 @@ def mode_buat(a):
     for s in vd["v1"]["shot"]:
         n = s["shot"]
         c = ciri_shot(vd, s, v2_shot.get(n), v2_frame.get(n, []), protokol.get(n), tol,
-                      v3=(peta_v3 or {}).get(n), pita=pita_v3.get(n))
+                      v3=(peta_v3 or {}).get(n), pita=pita_v3.get(n),
+                      stats=(stats_v3 or {}).get(n))
         semua.append((n, c, s))
     peta = {n: c for n, c, _ in semua}
     entri = []
@@ -888,6 +1099,8 @@ def mode_buat(a):
             catatan.append(f"{len(tanpa_v3)} shot acuan tidak punya entri di "
                            f"objek-latar.json (shot {tanpa_v3[:10]}) — objek_wajib/latar "
                            "shot itu tetap null, bukan dikarang.")
+        if catatan_sha_v3:
+            catatan.append(catatan_sha_v3 + f" (objek-latar: {sumber_v3})")
     else:
         catatan = [
             "Lapis K-minimal: spesifikasi hanya dari v1+v2 — objek_wajib, latar, dan "

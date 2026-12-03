@@ -13,6 +13,11 @@ Menjalankan tiga model pada FRAME CONTOH yang sudah diekstrak ukur_visual.py
     terukur probe; --frame-per-shot 3 hanya untuk tingkat DALAM / perintah
     eksplisit. SAM 2 TIDAK dipakai lapis ini (ditunda — belum diprobe,
     terberat; lihat references/visual-dalam.md bagian Lapis V3).
+  - Gerak antar frame contoh (TANPA model, numpy/PIL) — per shot: selisih
+    piksel mentah + residu sesudah penyelarasan geser global (bidang `gerak`
+    pada entri shot keluaran). Sinyal presentasi still (foto ditahan + gerak
+    kamera) vs gerak isi; dikonsumsi Lapis K sebagai pemicu ARSIP-STILL
+    (kalibrasi uji buta 2026-12-03).
 
 Aturan probe yang mengikat (probe-v3.md, folder riset):
   - Label Places365 TIDAK BERLAKU untuk shot berpenanda `diagram` (v1):
@@ -34,6 +39,10 @@ Pakai:
   --out          : berkas keluaran lapis ini sendiri (pola pemisahan berkas
                    keputusan_sumber.py). Bawaan: objek-latar.json di folder
                    yang sama dengan visual.json. visual.json TIDAK diubah.
+                   Keluaran mencatat cap sha video sumbernya (sumber.sha_video,
+                   disalin dari visual.json) — keputusan_sumber.py MENOLAK
+                   objek-latar yang cap sha-nya tidak cocok dengan visual.json
+                   yang dibaca (tindak lanjut T1, re-skor 2026-12-03).
   --kedalaman    : baku dibaca dari visual.json (STANDAR bila tidak ada);
                    hanya memengaruhi bawaan --frame-per-shot DINO.
   --frame-per-shot: 1 (bawaan CEPAT/STANDAR) atau 3 (bawaan DALAM).
@@ -108,6 +117,40 @@ def normalisasi_label(label, frasa_prompt):
     if cocok:
         return max(cocok, key=len)
     return l
+
+def hitung_gerak(daftar_path):
+    """Gerak antar frame contoh satu shot, TANPA model (numpy + PIL saja):
+    selisih piksel mentah dan residu sesudah penyelarasan geser global
+    (korelasi fase) antar frame contoh berurutan — grayscale 320x180, wilayah
+    atas 80% (pita subtitel bakar dibuang). Presentasi still yang ditahan
+    (foto + gerak kamera pan/zoom) terbaca residu kecil dengan rasio
+    residu/mentah kecil: geraknya dijelaskan satu geseran global. Gerak isi
+    (footage bergerak) menyisakan residu besar. Mengembalikan
+    {"mentah", "residu", "rasio"} atau None bila frame contoh < 2."""
+    import numpy as np
+    from PIL import Image
+    ims = []
+    for p in daftar_path:
+        im = Image.open(p).convert("L").resize((320, 180))
+        ims.append(np.asarray(im, dtype=np.float32))
+    if len(ims) < 2:
+        return None
+    potong = int(ims[0].shape[0] * 0.80)
+    mentah, residu = [], []
+    for i in range(len(ims) - 1):
+        a = ims[i][:potong]; b = ims[i + 1][:potong]
+        mentah.append(float(np.abs(a - b).mean()))
+        Fa = np.fft.rfft2(a - a.mean()); Fb = np.fft.rfft2(b - b.mean())
+        R = Fa * np.conj(Fb); R /= (np.abs(R) + 1e-8)
+        c = np.fft.irfft2(R, s=a.shape)
+        y, x = np.unravel_index(np.argmax(c), c.shape)
+        if y > a.shape[0] // 2: y -= a.shape[0]
+        if x > a.shape[1] // 2: x -= a.shape[1]
+        bs = np.roll(np.roll(b, y, axis=0), x, axis=1)
+        residu.append(float(np.abs(a - bs).mean()))
+    m = float(np.mean(mentah)); r = float(np.mean(residu))
+    return {"mentah": round(m, 2), "residu": round(r, 2),
+            "rasio": round(r / m, 3) if m > 0 else 0.0}
 
 def statistik_kedalaman(d):
     """Statistik peta kedalaman relatif (numpy array 2D) -> dict bidang V3."""
@@ -453,6 +496,7 @@ def main():
             "shot": nomor, "rentang": ps["info"].get("rentang"),
             "penanda": ps["info"].get("penanda") or [],
             "objek": objek_shot, "latar": latar_shot,
+            "gerak": hitung_gerak([f["path"] for f in ps["frames"]]),
         })
 
     keluaran = {
@@ -461,7 +505,8 @@ def main():
         "status": "[T] — terukur alat (probe + uji paket V3), belum terkalibrasi manusia",
         "sumber": {"visual_json": os.path.abspath(a.visual_json),
                    "kedalaman_visual": vd.get("kedalaman"),
-                   "versi_skill_sumber": vd.get("versi_skill")},
+                   "versi_skill_sumber": vd.get("versi_skill"),
+                   "sha_video": vd.get("sha_video")},
         "parameter": {"kedalaman": kedalaman, "frame_per_shot_dino": fps_dino,
                       "prompt_objek": frasa, "ambang_dino": AMBANG_DINO,
                       "sisi_maks_px": SISI_MAKS,
@@ -476,7 +521,11 @@ def main():
             "rasio luas objek dari KOTAK deteksi (bukan masker) — SAM 2 ditunda, belum diprobe",
             "label Places365 pada shot berpenanda diagram tidak disimpan (tidak_berlaku)",
             "objek null pada frame = frame tidak termasuk jatah DINO tingkat ini, bukan 'tidak ada objek'",
-        ],
+            "gerak per shot dihitung TANPA model dari frame contoh (selisih piksel mentah + residu sesudah penyelarasan geser global, wilayah atas 80%, abu-abu 320x180): sinyal presentasi still vs gerak isi untuk Lapis K (pemicu ARSIP); null bila frame contoh shot < 2",
+        ] + (["sumber.sha_video kosong: visual.json sumber tidak mencatat cap sha "
+              "(berkas lama sebelum cap sha T1) — keputusan_sumber menerima berkas "
+              "ini hanya terhadap visual.json yang juga tanpa cap, dengan catatan"]
+             if not vd.get("sha_video") else []),
     }
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(keluaran, f, ensure_ascii=False, indent=1)

@@ -232,8 +232,9 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   (`hard_cut`/`fade_dari_ke_hitam`/`fade_dari_ke_putih`/`dissolve`/
   `kandidat_wipe`) + `keyakinan` + angka pendukung + kandidat J/L-cut
   dari lompatan RMS audio; batas punya dua sumber: `scenes.csv` dan
-  `sapuan` (kandidat gradual tambahan dari sapuan diff 2 fps —
-  dissolve antar still yang luput dari detektor adegan). Per shot —
+  `sapuan` (kandidat gradual tambahan dari sapuan profil
+  perubahan-per-0,5-dtk pada sampling 5 fps — dissolve antar still
+  yang luput dari detektor adegan). Per shot —
   palet k-means (hex + porsi), saturasi/kecerahan rata-rata
   (`signalstats`), tekstur klasik (ketajaman Laplacian, σ noise,
   % blok datar, entropi, kepadatan tepi) + penanda `diagram`. Agregat
@@ -256,6 +257,16 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   catatan "abu-abu desaturasi + biru dingin". Angka lengkap +
   kalibrasi ambang yang masih terbuka: berkas uji paket V1 di folder
   riset analyzer.
+- **Kalibrasi sapuan (2026-12-03): recall transisi V1 kini 98%
+  (54/55, FP 0)** terhadap kunci jawaban segmentasi produksi
+  Tambora — naik dari 73% (40/55) profil lama; profil diganti ke
+  perubahan-per-0,5-dtk @5 fps (port mentah 5 fps justru menurunkan
+  recall — jangan diulang). Utang kalibrasi dissolve jalur
+  segmentasi-diketahui **tertutup** (target >85%). **Caveat
+  presisi footage bergerak:** pada Fern kandidat sapuan naik
+  14 → 51 dan presisi 37 tambahannya belum terukur (belum ada
+  kunci jawaban) — kandidat tetap berstatus kandidat. Satu batas
+  tetap meleset (185,02 dtk, dissolve sangat lembut; diterima).
 - **Lapis V2 — komposisi + cahaya terukur** (paket V2, v3.4.0):
   perluasan mesin yang sama, `ukur_visual.py <video> --out
   <folder-kerja> --lapis v2 [--model-yunet <path>]` — atau
@@ -278,6 +289,14 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   selain itu `wilayah_tertajam` (blok Laplacian tertinggi) sebagai
   taksiran — pada wilayah taksiran ini `kelembutan` bias ke
   "keras", baca dengan catatan di `references/visual-dalam.md`.
+  **Status kelembutan (kalibrasi 2026-12-03): DICABUT dari
+  `kelas_cahaya`/`brief_create`** — distribusinya jenuh secara
+  konstruksi di semua pilihan wilayah (ia mengukur kontras tepi
+  yang terdeteksi, bukan kelembutan bayangan); angka mentah
+  `gradien_tepi` tetap terbit sebagai statistik kontras tepi, dan
+  `kelas_cahaya` Lapis K kini murni `kontras_<rendah|sedang|tinggi>`.
+  Metrik komposisi juga bertambah dua detail deskriptif wilayah
+  (`pusat_wilayah`, `thirds_wilayah_maks`) — bukan masukan label.
   Definisi metrik, rumus skor, dan aturan pemetaan label: berkas
   yang sama, bagian Lapis V2. Bukti jalan pertama (2026-12-02, uji
   paket V2): ketiga klip uji tetap terukur penuh (pilot-A 6/6 shot,
@@ -285,7 +304,14 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   pilot-A, 2/15 Tambora, 4/76 Fern pada cek mata grid — di bawah
   ambang gagal 30%, dengan dua utang kalibrasi tercatat (kelas
   `center` pada subjek besar terpusat; stabilitas label di sekitar
-  ambang simetri).
+  ambang simetri). **Kalibrasi komposisi (2026-12-03): tingkat
+  kesalahan label TIDAK berubah** — aturan wilayah baru
+  (`center` bila `pusat_wilayah ≥ 0,28`) diuji pada 261 frame dan
+  **ditolak oleh pengukurannya sendiri** (1 flip membetulkan di
+  Tambora melawan 20 flip salah pada render udara Fern); empat
+  keluarga fitur klasik lain juga gugur. Pemetaan label tetap;
+  jalan berikutnya = aturan wilayah digerbang vonis protokol V4.
+  Rincian: `references/visual-dalam.md` bagian Lapis V2.
 - **Lapis V3 — objek & latar (model)** (paket V3, v3.7.0):
   mesin BARU `scripts/ukur_objek_latar.py <visual.json> [--out
   <objek-latar.json>] [--kedalaman CEPAT|STANDAR|DALAM]
@@ -446,18 +472,56 @@ Definisi aturan, ambang, format masukan/keluaran, dan batasnya:
   acuan) LOLOS 6/6 pemeriksaan; tanpa data objek kandidat cek
   tercatat dilewati. Angka lengkap: `uji-k-penuh.md` di folder
   riset analyzer.
-- Bukti produksi (recreate Tambora, 2026-12-02): rute Lapis K
-  cocok dengan kelas sumber produksi asal pada **41/56 shot
-  (73%)**; pembanding tebakan mayoritas "selalu BUAT" atas bahan
-  yang sama adalah **66%** — dan kelas acuannya adalah pilihan
-  produksi asal sendiri (produksi yang dikritik user), jadi
-  angka ini mengukur kesepakatan dengan produksi lama, bukan
-  kebenaran mutlak. Pada produksi itu rute tidak mengubah satu
+- Bukti produksi **dalam-sampel** (recreate Tambora, 2026-12-02):
+  rute Lapis K cocok dengan kelas sumber produksi asal pada
+  **41/56 shot (73%)**; pembanding tebakan mayoritas "selalu
+  BUAT" atas bahan yang sama adalah **66%** — dan kelas acuannya
+  adalah pilihan produksi asal sendiri (produksi yang dikritik
+  user), jadi angka ini mengukur kesepakatan dengan produksi
+  lama, bukan kebenaran mutlak. Label **dalam-sampel**: bahan ini
+  ikut membentuk aturan yang diukur, jadi angka ini pasangan
+  pembanding bagi pengukuran Juliane-Fern di bawah, bukan klaim ketepatan. Pada produksi itu rute tidak mengubah satu
   pun keputusan sumber (15 rute yang berbeda ditimpa disposisi
   tertulis) dan gerbang cek tidak menolak satu pun kandidat yang
   akhirnya dipakai — inilah dasar lapis ini disebut **saran rute
   bergerbang manusia**, bukan gerbang produksi (review penutup
   2026-12-03, temuan T4–T5).
+- **Uji buta → himpunan regresi** (Juliane-Fern, 2026-12-03, sesudah perbaikan T4 —
+  label rute manusia dibekukan SEBELUM alat dijalankan, atas
+  video yang saat itu tidak ikut membentuk aturan): ketepatan rute
+  **51,8% keseluruhan (44/85)**, **62,0% dari yang diputuskan
+  (44/71)** — **+14,2 poin** di atas tebakan mayoritas bahan itu
+  (37,6%). **BELUM-PUTUS 14/85 (16,5%)** bekerja sebagaimana
+  dirancang (aturan lama akan membuang 14 shot itu ke CARI dan
+  hanya 2 yang benar). Tiga kelas **mati struktural** pada bahan
+  ini: **ARSIP-STILL 0/17** (syarat durasi ≥20 dtk aturan arsip
+  saat itu tidak pernah terpenuhi — shot terpanjang video ini 7,71 dtk),
+  **GENERATE presisi 0/8** (5 lewat positif palsu penanda diagram
+  pada foto bertekstur, 3 lewat kelas render pada foto gelap/
+  desaturasi), **ANIMATE 0/4** (jendela durasi aturan saat itu 8–30 dtk
+  melawan diagram 3,9–6,0 dtk). Presisi BUAT 88% dan nol
+  kontaminasi silang BUAT↔CARI. **Caveat label: label uji buta
+  dibuat oleh agen pembaca, bukan user** — angka ini mengukur
+  kesepakatan alat dengan penilaian agen atas bahan asing, bukan
+  dengan vonis user. Vonis yang berlaku tetap: **Lapis K =
+  saran rute bergerbang manusia**. Empat dari lima sasaran
+  kalibrasi dari uji ini (durasi arsip untuk tata bahasa shot
+  pendek, penjaga A2-adegan terhadap penanda diagram pada
+  tekstur fotografis, penjaga A3-render terhadap foto
+  gelap/desaturasi, jendela durasi A2-animate) sudah dikerjakan
+  pada putaran kalibrasi K 2026-12-03 — dan karena putaran itu
+  menyetel aturan MEMBACA himpunan ini, **status himpunan
+  Juliane-Fern kini HIMPUAN REGRESI, bukan bahan buta**. Jalan
+  regresi kode hasil kalibrasi pada himpunan yang sama:
+  **57,6% keseluruhan (49/85), 72,1% dari yang diputuskan
+  (49/68)** — angka regresi dalam-himpunan-kalibrasi, BUKAN
+  akurasi buta; per kelas: ARSIP-STILL 7/17 (dari 0/17),
+  kesalahan foto→GENERATE 8 → 1, ANIMATE tetap 0/4 dengan bukti
+  terukur bahwa pembeda sah kelasnya adalah niat naskah. Klaim
+  buta berikutnya butuh bahan baru dengan label manusia
+  dibekukan sebelum alat dijalankan. Aturan baru + sasaran yang
+  masih terbuka (langit-langit tepi A4 terhadap pita subtitel
+  bakar) tercatat di `references/visual-dalam.md`.
 
 ### Video panjang (dedup, tiling, dry-run)
 
