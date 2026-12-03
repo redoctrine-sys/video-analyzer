@@ -2,62 +2,40 @@
 name: video-analyzer
 description: >-
   Bedah video jadi (URL atau file lokal) menjadi laporan analisis presisi
-  berlapis: storyline/struktur, naskah, dialog, voice/audio, art/visual,
-  pola hook & CTA, bedah visual per adegan, prompt rekreasi per adegan,
-  dan replication playbook — dengan timestamp dan pacing dari output
-  tool, transkrip terverifikasi, dan label bukti di setiap klaim.
-  Sintesis dari video-scene-deconstructor (bedah visual per adegan),
-  format analisis berlapis A1/story-analysis-core (storyline · naskah ·
-  dialog · voice/audio · art/visual, 1 file per video), video-breakdown
-  (peta frame→waktu + metrik pacing terukur), video-analyze
-  (taksonomi pola hook/CTA + kerangka pelaporan playbook),
-  youtube-video-analyzer (dedup/tiling/dry-run video panjang + profil
-  kreator — saduran v3 atas izin user), dan claude-vision
-  (cross-check gerak via video native Gemini — saduran v3 atas izin
-  user). Use when the
-  user says "analisis video ini", "bedah video", "analyze this video",
-  "teardown video", "deconstruct", "pelajari video
-  acuan ini", "kenapa video ini berhasil", "bedah per lapis", or pastes a
-  video URL/file and wants to understand how it is built. BUKAN untuk QC
-  video produksi sendiri (itu video-qa) dan bukan untuk membuat video.
+  berlapis: storyline, naskah, dialog, voice/audio, art/visual, pola hook
+  & CTA, bedah visual per adegan, prompt rekreasi, dan replication
+  playbook — timestamp dan pacing dari output tool, transkrip
+  terverifikasi, label bukti di setiap klaim. Use when the user says
+  "analisis video ini", "bedah video", "analyze this video", "teardown
+  video", "deconstruct", "pelajari video acuan ini", "kenapa video ini
+  berhasil", "bedah per lapis", or pastes a video URL/file and wants to
+  understand how it is built. BUKAN untuk membuat video. Untuk karya
+  sendiri, hanya dalam mode banding terhadap acuan; QC rilis tetap
+  gerbang G-AUTO video-creator / video-qa.
 ---
 
 # Video Analyzer
 
-Video masuk, laporan bedah keluar. Skill ini menggabungkan enam
-donor, disintesis berurutan dari breakdown ke pola ke pelaporan,
-lalu diperluas v3 untuk video panjang dan cross-check gerak:
+Video masuk, laporan bedah keluar. Skill ini adalah sintesis donor
+metode (ditulis ulang, bukan salinan kode) yang disusun berurutan dari
+breakdown ke pola ke pelaporan, lalu diperluas untuk video panjang dan
+cross-check gerak. Sumber provenans + lisensi: `references/lisensi-model.md`
+dan `references/kandidat-sintesis.md` (efisiensi C9/E-2, 2026-12-03).
 
-1. **video-scene-deconstructor** — bedah visual per adegan: 7 blok analisis
-   (environment, subject, camera, lighting, color grade, transition,
-   audio context) + prompt rekreasi AI per adegan.
-2. **Format berlapis A1** (dari proyek storyline creator /
-   story-analysis-core v1.1) — bedah isi per lapis: storyline, naskah,
-   dialog, voice/audio, art/visual; 1 file per video; setiap klaim
-   berlabel bukti; celah dinyatakan terbuka, tidak ditambal karangan.
-3. **video-breakdown** (naticorrea-03, MIT) — lapisan BREAKDOWN:
-   peta frame→waktu dari `pts_time` ffmpeg (`times.txt`) dan metrik
-   ritme potongan terhitung (`pacing.txt`: jumlah cut, cut pertama,
-   jeda rata-rata, flag slow-open/static/very-fast). Spesifikasi:
-   `references/breakdown-pacing.md`.
-4. **video-analyze** (Mharis-code, MIT) — lapisan POLA & PELAPORAN:
-   taksonomi kategori hook + template madlib, mekanik CTA, intisari
-   format & sudut (angle), dan replication playbook sebagai penutup
-   laporan. Spesifikasi: `references/pola-hook-cta.md`.
-5. **youtube-video-analyzer** (dmazumdar186, lisensi belum jelas —
-   DISADUR v3 atas izin user 2026-12-02, metode ditulis ulang) —
-   lapisan VIDEO PANJANG: salinan analisis 360p, dedup frame dhash,
-   grid tiling bertlabel waktu, dry-run kalibrasi dua tingkat, dan
-   profil kreator untuk mode batch. Spesifikasi:
-   `references/video-panjang.md`.
-6. **claude-vision** (mikefutia, lisensi belum jelas — DISADUR v3
-   atas izin user 2026-12-02, metode ditulis ulang) — lapisan
-   CROSS-CHECK GERAK: Gemini menonton video/segmen secara native
-   untuk memeriksa klaim gerak & transisi dari analisis frame,
-   dengan pagar anti-karang dan aturan timestamp indikatif.
-   Protokol: `references/cross-check-gemini.md`.
+| Donor | Lapisan yang diberi | Status lisensi | Rujukan |
+|---|---|---|---|
+| video-scene-deconstructor | lapis (6) + (8): 7 blok bedah visual + prompt rekreasi | skill lokal pemilik | `kandidat-sintesis.md` |
+| Format berlapis A1 (story-analysis-core v1.1) | lapis (1)–(5), 1 file per video, label bukti | internal | `kandidat-sintesis.md` |
+| video-breakdown (naticorrea-03) | peta frame→waktu + pacing | MIT | `breakdown-pacing.md`, `kandidat-sintesis.md` |
+| video-analyze (Mharis-code) | taksonomi hook/CTA, intisari, playbook | MIT | `pola-hook-cta.md`, `kandidat-sintesis.md` |
+| youtube-video-analyzer (dmazumdar186) | video panjang: dedup, tiling, dry-run | **abu-abu — lisensi belum jelas**, disadur atas izin user 2026-12-02 | `video-panjang.md`, `kandidat-sintesis.md` |
+| claude-vision (mikefutia) | cross-check gerak Gemini | **abu-abu — lisensi belum jelas**, disadur atas izin user 2026-12-02 | `cross-check-gemini.md`, `kandidat-sintesis.md` |
+| watchutube (mercyofel247-prog/ab) | metode lapis ukur V1 | **tanpa lisensi**, disadur atas keputusan user | `lisensi-model.md` |
+| cvflix CompositionAnalyzer | komposisi V2 | MIT | `lisensi-model.md` |
+| frame-analysis-patterns (ameenaliu) | protokol baca V4 | **belum terverifikasi** (jangan anggap MIT/Apache) | `lisensi-model.md` |
+| rea-video | metrik cahaya V2 | lihat berkas rujukan | `visual-dalam.md` bagian Lapis V2 |
 
-Yang ditambahkan skill ini di atas kedua donor: **pipeline presisi
+Yang ditambahkan skill ini di atas para donor: **pipeline presisi
 berbasis tool**. Timestamp, batas adegan, dan angka dasar datang dari
 output tool (deteksi adegan, ffprobe, ASR) — bukan dari tebakan model
 melihat frame. Model membaca frame dan transkrip yang sudah disejajarkan
@@ -104,6 +82,7 @@ analisis — itu karangan.**
 | `[TERBUKTI-TRANSKRIP]` | Ada di teks transkrip; kutip dengan timestamp |
 | `[TERBUKTI-FRAME]` | Terlihat di frame hasil ekstraksi; kutip nomor frame/timestamp-nya |
 | `[TERBUKTI-TEKS-LAYAR]` | Teks terbaca di dalam frame (title card, caption bakar, OCR) |
+| `[TERBUKTI-OCR]` | Teks terbaca mesin OCR pada timestamp tertentu; conf dicatat (`ukur_teks_layar.py`) (perbaikan C1/A2, 2026-12-03) |
 | `[TERBUKTI-AUDIO]` | Terdengar/terukur dari trek audio (musik, jeda, loudness) |
 | `[TERBUKTI-METADATA]` | Dari metadata tool (judul, durasi, resolusi, uploader) |
 | `[INFERENSI]` | Simpulan dari pola bukti — nyatakan pola pendukungnya |
@@ -111,6 +90,49 @@ analisis — itu karangan.**
 | `[TIDAK TERBACA]` | Frame/bagian tak terbaca — isi TIDAK dikarang |
 
 ---
+
+## Mode banding (acuan vs karya) (perbaikan C8, 2026-12-03)
+
+**Kapan:** membandingkan produksi kita sendiri dengan satu/lebih video
+acuan. Ini satu-satunya jalur analyzer menyentuh karya sendiri; ia
+mengukur jarak ke acuan, bukan meluluskan rilis (gerbang rilis tetap
+G-AUTO video-creator / video-qa). Alasan: analyzer yang hanya mengukur
+karya terhadap aturan sendiri ("dalam pita mode") tidak melihat bahwa
+karya "patuh" bisa tetap jauh tertinggal dari produksi acuan.
+
+**Label asal angka (WAJIB, tiap angka di tabel banding):**
+`[UKUR SESI INI]` = diukur alat pada sesi ini · `[BERKAS <nama>]` =
+dikutip dari berkas yang sudah ada. Keduanya tidak dicampur dalam satu
+sel; angka tanpa label tidak boleh masuk tabel.
+
+**Tabel banding (baris tetap, kolom: karya · acuan 1..n):**
+durasi · WPM · CPM (cuts per minute dari batas v1 bila ada) ·
+p10/p50/p90 panjang shot · shot <1 dtk · shot ≥10 dtk · % durasi
+gerak-isi / kamera / statis (dari V3 `gerak` bila ada) · % durasi
+kartu-grafik · detik teks/menit + kebocoran kode (`ukur_teks_layar.py`,
+OCR) · aset berulang (lapis v1 `aset_berulang`) · jeda VO ≥1,5 dtk
+struktural · % durasi bermusik · SFX/menit · LUFS/TP. Baris tanpa data
+ditulis **TIDAK ADA DATA** — tidak pernah ditaksir.
+
+**Blok "pita acuan":** per metrik, rentang teramati di seluruh video
+acuan (min–maks), berlabel **[T]** sampai ada ≥3 video acuan. Blok ini
+adalah bentuk yang dibaca skill create sebagai target (clip-on
+TERUKUR / story-and-shots §3a / target tempo produksi-vo). Konvensi
+berkas: `pita-acuan-<kanal>.json`, tiap entri berfield
+`{metrik, min, maks, n_video, sumber[], label}`:
+
+```json
+[
+  {"metrik": "p50_shot_s", "min": 2.1, "maks": 3.4, "n_video": 2,
+    "sumber": ["fern-pilot-hijack/pacing-v1.txt", "fern-trump-shooting/pacing-v1.txt"],
+    "label": "T"},
+  {"metrik": "wpm", "min": 138, "maks": 151, "n_video": 3,
+    "sumber": ["a/ukur_audio", "b/ukur_audio", "c/ukur_audio"], "label": "terukur"}
+]
+```
+
+Metrik yang tidak terukur pada suatu acuan: acuan itu tidak dihitung
+di `n_video` untuk metrik tersebut.
 
 ## Pipeline
 
@@ -203,6 +225,32 @@ penuh di `references/breakdown-pacing.md`:
   potong dulu dengan ffmpeg (`-ss`/`-to`) lalu jalankan tahap ini
   pada jendelanya, dan labeli rentangnya di laporan.
 
+### Tahap 1.4 — Lapis Teks Layar (ukur_teks_layar.py) (perbaikan C1/A2, 2026-12-03)
+
+Pemeriksa kedua teks layar (pemeriksa utama ada di skill create): OCR
+atas SELURUH video pada 2 fps, lalu empat turunan terukur.
+- **Perintah:** `python3 -I scripts/ukur_teks_layar.py <video> --out
+  <folder-kerja>` (opsi `--pita-bawah 0.125 --margin 0.02
+  --ambang-kartu 0.05`); ulang turunan atas OCR yang ada:
+  `--dari-json teks-layar.json`.
+- **Prasyarat:** mesin OCR OPSIONAL (`rapidocr_onnxruntime`, lalu
+  `pytesseract`+biner tesseract); pemilihan mesin = keputusan D1
+  user. Tanpa mesin: kode keluar 2, pesan "mesin OCR tidak
+  terpasang — lapis teks layar [TIDAK TERUKUR — tanpa OCR]".
+- **Keluaran:** `teks-layar.json` ({t, box 0–1, teks, conf}) dan
+  `teks-layar-ringkas.txt`: kebocoran_kode (kode kerja seperti
+  `K1`, `C-09`, frasa kerja `konflik terbuka`/`tabel konflik`/
+  `perlakuan konflik`/`celah terbuka`/`celah riset`/`lembar fakta`/
+  `rakitan`/`rekon`), tabrakan_teks (teks vs pita subtitle ≥0,5 dtk),
+  margin (kandidat teks terpotong), detik_teks_per_menit +
+  kartu_beruntun_terpanjang. Label: `[TERBUKTI-OCR]`.
+- **Aturan:** satu hit kebocoran_kode = **TEMUAN MERAH** di laporan.
+  Tanpa OCR, butir teks layar di Basis bukti ditulis
+  `[TIDAK TERUKUR — tanpa OCR]`.
+- **Status [T]:** belum dijalankan pada video nyata — mesin OCR
+  belum terpasang, keputusan D1 (pilih mesin) menunggu user;
+  logika turunan baru diuji pada data sintetis.
+
 ### Tahap 1.5 — Lapis Visual Dalam (ukur_visual.py)
 
 Lapisan ukur visual per shot dan per batas shot — transisi
@@ -217,11 +265,11 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
 - **Mesinnya:** `scripts/ukur_visual.py <video> --out <folder-kerja>
   --lapis v1 [--kedalaman CEPAT|STANDAR|DALAM] [--frame-per-shot N]
   [--ubin 0|2|3] [--detector ffmpeg|scenedetect]`, dijalankan dengan
-  `venv-analyzer/bin/python`. Menulis seksi `visual_dalam.v1` ke
+  `~/venv-analyzer/bin/python`. Menulis seksi `visual_dalam.v1` ke
   `visual.json` di folder kerja (seksi lapis lain tidak disentuh) dan
   frame contoh + ubin ke `visual_frames/` untuk lapis berikutnya.
 - **Prasyarat keras:** ffmpeg/ffprobe di PATH + numpy, Pillow,
-  opencv (cv2), scikit-learn (semua sudah ada di `venv-analyzer`;
+  opencv (cv2), scikit-learn (semua sudah ada di `~/venv-analyzer`;
   tanpa pin baru). Skrip memeriksa di awal dan berhenti dengan pesan
   jelas bila ada yang kurang. Ia membaca daftar shot dari
   `scenes.csv` folder kerja — bila berkas itu belum ada, skrip gagal
@@ -239,6 +287,7 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   (`signalstats`), tekstur klasik (ketajaman Laplacian, σ noise,
   % blok datar, entropi, kepadatan tepi) + penanda `diagram`. Agregat
   — palet keseluruhan, kurva tone per menit, distribusi transisi.
+- **`aset_berulang` (perbaikan C3/A5 / usulan V-4, 2026-12-03):** `v1.aset_berulang` = `[{frame, muncul_di:[t…], jumlah, status}]` — semua frame contoh di-dhash; gambar sama/hampir sama (Hamming <6) yang muncul di shot **tak bersebelahan** dikelompokkan (shot berurutan dilebur jadi satu kemunculan). ≥3 kemunculan = `TEMUAN`, 2 = `info`. Ini pemeriksa kedua bagi anggaran tampil aset (≤2 shot per produksi) yang dijaga di rencana, sourcing, dan perakitan; dedup dhash `ukur_video.py` hanya membandingkan dengan frame sebelumnya sehingga tidak menangkapnya. Terukur dari frame contoh, jadi pengulangan di antara sampel yang luput tidak terlihat [T].
 - **Doktrin Sampel & Ubin:** beban = frame contoh × ubin, bukan
   durasi video. CEPAT = 1 frame/shot tanpa ubin; STANDAR (baku) =
   3 frame/shot + ubin 3×3 hanya pada shot berpenanda `diagram`;
@@ -249,24 +298,8 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   dengan status [T]-nya dinyatakan; klasifikasi berkeyakinan rendah
   atau `detail.sinyal_lemah = true` tidak boleh disajikan sebagai
   vonis. Kandidat J/L-cut selalu disebut kandidat.
-- Bukti jalan pertama (2026-12-02, uji paket V1): pilot-A 37,5 dtk →
-  5/5 batas terklasifikasi benar saat dicek mata (semua hard cut);
-  final Tambora (penuh dissolve antar still; detektor lama hanya
-  menemukan 4 cut) → transisi gradual terlaporkan sebagai dissolve
-  lewat sapuan; video Fern 716 dtk → palet agregat konsisten dengan
-  catatan "abu-abu desaturasi + biru dingin". Angka lengkap +
-  kalibrasi ambang yang masih terbuka: berkas uji paket V1 di folder
-  riset analyzer.
-- **Kalibrasi sapuan (2026-12-03): recall transisi V1 kini 98%
-  (54/55, FP 0)** terhadap kunci jawaban segmentasi produksi
-  Tambora — naik dari 73% (40/55) profil lama; profil diganti ke
-  perubahan-per-0,5-dtk @5 fps (port mentah 5 fps justru menurunkan
-  recall — jangan diulang). Utang kalibrasi dissolve jalur
-  segmentasi-diketahui **tertutup** (target >85%). **Caveat
-  presisi footage bergerak:** pada Fern kandidat sapuan naik
-  14 → 51 dan presisi 37 tambahannya belum terukur (belum ada
-  kunci jawaban) — kandidat tetap berstatus kandidat. Satu batas
-  tetap meleset (185,02 dtk, dissolve sangat lembut; diterima).
+- Bukti jalan V1 (3 klip uji, transisi terklasifikasi benar pada cek mata): narasi per klip dipindah ke `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
+- **Kalibrasi sapuan (2026-12-03): recall transisi V1 kini 98% (54/55, FP 0)** **dalam-sampel** — profil disetel pada bahan yang sama; recall buta belum diukur (perbaikan C8, 2026-12-03). Pada footage bergerak (Fern) presisi kandidat sapuan tambahan belum terukur — kandidat tetap berstatus kandidat. Narasi kalibrasi lengkap: `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
 - **Lapis V2 — komposisi + cahaya terukur** (paket V2, v3.4.0):
   perluasan mesin yang sama, `ukur_visual.py <video> --out
   <folder-kerja> --lapis v2 [--model-yunet <path>]` — atau
@@ -298,26 +331,14 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   Metrik komposisi juga bertambah dua detail deskriptif wilayah
   (`pusat_wilayah`, `thirds_wilayah_maks`) — bukan masukan label.
   Definisi metrik, rumus skor, dan aturan pemetaan label: berkas
-  yang sama, bagian Lapis V2. Bukti jalan pertama (2026-12-02, uji
-  paket V2): ketiga klip uji tetap terukur penuh (pilot-A 6/6 shot,
-  Tambora 5/5, Fern 76/76); label teknik salah total 5/18 frame
-  pilot-A, 2/15 Tambora, 4/76 Fern pada cek mata grid — di bawah
-  ambang gagal 30%, dengan dua utang kalibrasi tercatat (kelas
-  `center` pada subjek besar terpusat; stabilitas label di sekitar
-  ambang simetri). **Kalibrasi komposisi (2026-12-03): tingkat
-  kesalahan label TIDAK berubah** — aturan wilayah baru
-  (`center` bila `pusat_wilayah ≥ 0,28`) diuji pada 261 frame dan
-  **ditolak oleh pengukurannya sendiri** (1 flip membetulkan di
-  Tambora melawan 20 flip salah pada render udara Fern); empat
-  keluarga fitur klasik lain juga gugur. Pemetaan label tetap;
-  jalan berikutnya = aturan wilayah digerbang vonis protokol V4.
+  yang sama, bagian Lapis V2. Bukti jalan + kalibrasi komposisi (2026-12-03): label teknik masih salah pada sebagian frame cek mata (di bawah ambang gagal 30%); kalibrasi TIDAK mengubah tingkat kesalahan — pemetaan label tetap, aturan wilayah usulan ditolak oleh pengukurannya sendiri. Angka per klip: `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
   Rincian: `references/visual-dalam.md` bagian Lapis V2.
 - **Lapis V3 — objek & latar (model)** (paket V3, v3.7.0):
   mesin BARU `scripts/ukur_objek_latar.py <visual.json> [--out
   <objek-latar.json>] [--kedalaman CEPAT|STANDAR|DALAM]
   [--frame-per-shot 1|3] [--prompt "frasa . frasa ."]
   [--dir-model <folder>]`, dijalankan dengan
-  `venv-visual/bin/python` (venv TERPISAH: torch CPU +
+  `~/venv-visual/bin/python` (venv TERPISAH: torch CPU +
   transformers + torchvision — jangan venv-analyzer). Menumpang
   frame contoh + seksi `v1` dari jalan V1 (video TIDAK didekode
   ulang) dan menulis berkas keluaran SENDIRI `objek-latar.json`
@@ -346,16 +367,7 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   masker, gerak objek, atau porsi layar eksak di lapis ini.
   Definisi bidang, anggaran waktu terukur, dan status
   kalibrasi indikator datar: `references/visual-dalam.md`
-  bagian Lapis V3. Bukti jalan pertama (2026-12-02, uji paket
-  V3): cakupan Places365 + Depth 100% di ketiga klip uji
-  (Fern 76/76 shot — 228/228 frame kedalaman, 29 shot diagram
-  bertanda `tidak_berlaku`; Tambora 5/5; pilot-A 6/6); pesawat
-  Fern S001 tertangkap DINO (skor 0,84, kotak persis di
-  pesawat kecil tengah frame); indikator datar kedalaman
-  terbukti LEMAH pada grafis rinci Tambora (utang kalibrasi
-  tercatat di referensi — pemisah terkuat yang teramati adalah
-  std mentah). Angka lengkap: berkas uji paket V3 di folder
-  riset analyzer.
+  bagian Lapis V3. Bukti jalan V3: cakupan 100% di tiga klip uji; **indikator datar kedalaman terbukti LEMAH** pada grafis rinci (utang kalibrasi — pemisah terkuat adalah std mentah; indikator datar bukan gerbang). Angka per klip: `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
 - **Lapis V4 — protokol baca visual-dalam** (paket V4, v3.5.0):
   lapis penilaian mata terstruktur di atas keluaran ukur —
   BUKAN skrip. Protokol penuh: `references/protokol-visual-dalam.md`
@@ -375,11 +387,7 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   JSON, dan koreksinya tidak menimpa `visual.json`. Protokol
   berjalan TANPA OCR (teks layar = bacaan mata pada frame/ubin;
   kotak OCR adalah masukan opsional menunggu keputusan user soal
-  mesin OCR). Bukti jalan pertama (2026-12-02, uji paket V4):
-  11 frame uji (7 Fern + 4 Tambora) terisi penuh — 6 konfirmasi
-  dan 5 koreksi label `v2`, 2 blok karakter diagram lengkap,
-  aturan sintesis adegan menangkap batas segmen di dalam satu
-  shot detektor Tambora yang lolos dari detektor adegan.
+  mesin OCR). Bukti jalan V4: 11 frame uji terisi penuh (konfirmasi + koreksi label `v2` dengan alasan). Rincian: `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
 
 ### Lapis K — Spesifikasi Keputusan Sumber (keputusan_sumber.py)
 
@@ -392,8 +400,9 @@ aturan eksplisit di atas ciri terukur. **Lapis ini pemberi saran,
 bukan gerbang produksi:** keputusan akhir sumber per shot milik
 manusia lewat gerbang konsumennya (G-FOOTAGE di footage-finder /
 produser di video-creator); saran boleh ditimpa dengan disposisi
-tertulis, dan akurasi rutenya terbatas — lihat bukti jalan dan
-bukti produksi di bawah sebelum memperlakukannya sebagai vonis.
+tertulis, dan akurasi rutenya terbatas — lihat butir status
+akurasi di bawah (narasi uji: `references/visual-dalam.md` "Riwayat
+kalibrasi") sebelum memperlakukannya sebagai vonis.
 Definisi aturan, ambang, format masukan/keluaran, dan batasnya:
 `references/visual-dalam.md` bagian "Lapis K".
 
@@ -401,7 +410,7 @@ Definisi aturan, ambang, format masukan/keluaran, dan batasnya:
   <spesifikasi-sumber.json> [--shot <daftar-shot-produksi.csv>]
   [--protokol <catatan-protokol.json>] [--objek-latar
   <objek-latar.json>] [--teks-shot <teks-shot.json>]
-  [--toleransi <berkas.json>] [--judul <label>]`, dijalankan dengan `venv-analyzer/bin/python`
+  [--toleransi <berkas.json>] [--judul <label>]`, dijalankan dengan `~/venv-analyzer/bin/python`
   (hanya pustaka standar). Prasyarat keras: `visual.json` dengan
   seksi `v1` DAN `v2` — kurang satu, skrip gagal di awal.
   `objek-latar.json` Lapis V3 dicari otomatis di folder visual.json
@@ -449,79 +458,7 @@ Definisi aturan, ambang, format masukan/keluaran, dan batasnya:
   `brief_create`-nya menjadi brief produksi shot di
   **video-creator** bila tidak ada kandidat yang lolos (dikonsumsi
   di Lane A langkah A2; diatur di video-creator §6).
-- Bukti jalan pertama (2026-12-02, uji paket K-minimal): cakupan
-  Fern pilot-hijack 76/76 shot + Tambora 5/5; sampel terarah Fern
-  8/8 (rekonstruksi/grafik tidak satu pun jatuh ke CARI **pada
-  sampel 8 shot itu** — sampel terarah kecil, dan aturannya ikut
-  dibentuk dari bahan uji yang sama, jadi angka ini **bukan**
-  laju ketepatan atas video penuh: pada jalan penuh Fern, 19 shot
-  ber-rute CARI dan review penutup 2026-12-03 menilai beberapa
-  rute CARI itu keliru) dan
-  Tambora 5/5 dengan catatan protokol (tanpa protokol, dokumen
-  arsip Tambora meleset ke BUAT karena positif palsu penanda
-  diagram — batas yang tercatat di referensi); mode produksi
-  Tambora-5 5/5; satu putaran kalibrasi aturan ANIMATE dari bahan
-  uji yang sama. Angka lengkap: berkas uji paket K-minimal di
-  folder riset analyzer.
-- Bukti jalan K-penuh (2026-12-02, uji paket K-penuh): bidang
-  terisi 100% pada shot berdata V3 (Fern 76/76, Tambora 5/5);
-  spesifikasi Fern S01 memuat `airplane` sebagai objek wajib;
-  cek kandidat berdata objek bekerja dua arah — kandidat yang
-  kehilangan objek wajib GAGAL dengan objeknya disebut
-  (`airplane`), kandidat lengkap (potongan klip rentang shot
-  acuan) LOLOS 6/6 pemeriksaan; tanpa data objek kandidat cek
-  tercatat dilewati. Angka lengkap: `uji-k-penuh.md` di folder
-  riset analyzer.
-- Bukti produksi **dalam-sampel** (recreate Tambora, 2026-12-02):
-  rute Lapis K cocok dengan kelas sumber produksi asal pada
-  **41/56 shot (73%)**; pembanding tebakan mayoritas "selalu
-  BUAT" atas bahan yang sama adalah **66%** — dan kelas acuannya
-  adalah pilihan produksi asal sendiri (produksi yang dikritik
-  user), jadi angka ini mengukur kesepakatan dengan produksi
-  lama, bukan kebenaran mutlak. Label **dalam-sampel**: bahan ini
-  ikut membentuk aturan yang diukur, jadi angka ini pasangan
-  pembanding bagi pengukuran Juliane-Fern di bawah, bukan klaim ketepatan. Pada produksi itu rute tidak mengubah satu
-  pun keputusan sumber (15 rute yang berbeda ditimpa disposisi
-  tertulis) dan gerbang cek tidak menolak satu pun kandidat yang
-  akhirnya dipakai — inilah dasar lapis ini disebut **saran rute
-  bergerbang manusia**, bukan gerbang produksi (review penutup
-  2026-12-03, temuan T4–T5).
-- **Uji buta → himpunan regresi** (Juliane-Fern, 2026-12-03, sesudah perbaikan T4 —
-  label rute manusia dibekukan SEBELUM alat dijalankan, atas
-  video yang saat itu tidak ikut membentuk aturan): ketepatan rute
-  **51,8% keseluruhan (44/85)**, **62,0% dari yang diputuskan
-  (44/71)** — **+14,2 poin** di atas tebakan mayoritas bahan itu
-  (37,6%). **BELUM-PUTUS 14/85 (16,5%)** bekerja sebagaimana
-  dirancang (aturan lama akan membuang 14 shot itu ke CARI dan
-  hanya 2 yang benar). Tiga kelas **mati struktural** pada bahan
-  ini: **ARSIP-STILL 0/17** (syarat durasi ≥20 dtk aturan arsip
-  saat itu tidak pernah terpenuhi — shot terpanjang video ini 7,71 dtk),
-  **GENERATE presisi 0/8** (5 lewat positif palsu penanda diagram
-  pada foto bertekstur, 3 lewat kelas render pada foto gelap/
-  desaturasi), **ANIMATE 0/4** (jendela durasi aturan saat itu 8–30 dtk
-  melawan diagram 3,9–6,0 dtk). Presisi BUAT 88% dan nol
-  kontaminasi silang BUAT↔CARI. **Caveat label: label uji buta
-  dibuat oleh agen pembaca, bukan user** — angka ini mengukur
-  kesepakatan alat dengan penilaian agen atas bahan asing, bukan
-  dengan vonis user. Vonis yang berlaku tetap: **Lapis K =
-  saran rute bergerbang manusia**. Empat dari lima sasaran
-  kalibrasi dari uji ini (durasi arsip untuk tata bahasa shot
-  pendek, penjaga A2-adegan terhadap penanda diagram pada
-  tekstur fotografis, penjaga A3-render terhadap foto
-  gelap/desaturasi, jendela durasi A2-animate) sudah dikerjakan
-  pada putaran kalibrasi K 2026-12-03 — dan karena putaran itu
-  menyetel aturan MEMBACA himpunan ini, **status himpunan
-  Juliane-Fern kini HIMPUAN REGRESI, bukan bahan buta**. Jalan
-  regresi kode hasil kalibrasi pada himpunan yang sama:
-  **57,6% keseluruhan (49/85), 72,1% dari yang diputuskan
-  (49/68)** — angka regresi dalam-himpunan-kalibrasi, BUKAN
-  akurasi buta; per kelas: ARSIP-STILL 7/17 (dari 0/17),
-  kesalahan foto→GENERATE 8 → 1, ANIMATE tetap 0/4 dengan bukti
-  terukur bahwa pembeda sah kelasnya adalah niat naskah. Klaim
-  buta berikutnya butuh bahan baru dengan label manusia
-  dibekukan sebelum alat dijalankan. Aturan baru + sasaran yang
-  masih terbuka (langit-langit tepi A4 terhadap pita subtitel
-  bakar) tercatat di `references/visual-dalam.md`.
+- **Status akurasi & vonis (ringkas) (efisiensi C9/E-1, 2026-12-03):** Lapis K = **saran rute bergerbang manusia**, bukan gerbang produksi; rute **BELUM-PUTUS wajib protokol/manusia** (tidak pernah dibuang diam-diam ke CARI). Bukti produksi **dalam-sampel** (Tambora): cocok 41/56 shot (73%) vs tebakan mayoritas 66%, dan tidak mengubah satu pun keputusan sumber. Uji buta Juliane-Fern (2026-12-03, sebelum kalibrasi): 62,0% dari yang diputuskan (44/71), +14,2 poin atas tebakan mayoritas — **label agen, bukan user** (label uji buta dibuat oleh agen pembaca, bukan user; mengukur kesepakatan alat dengan penilaian agen, bukan vonis user). Setelah kalibrasi himpunan itu berstatus **HIMPUNAN REGRESI, bukan bahan buta**: 72,1% dari yang diputuskan (49/68), angka regresi dalam-himpunan-kalibrasi, BUKAN akurasi buta. Kelas lemah: **ARSIP-STILL, GENERATE, ANIMATE** (ANIMATE 0/4; pembeda sah kelasnya adalah niat naskah); BUAT presisi tinggi (88%), nol kontaminasi silang BUAT↔CARI. Klaim buta berikutnya butuh bahan baru dengan label manusia dibekukan sebelum alat dijalankan. Narasi uji (K-minimal, K-penuh, produksi Tambora, uji buta, aturan baru + sasaran terbuka): `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
 
 ### Video panjang (dedup, tiling, dry-run)
 
@@ -635,6 +572,7 @@ Tulis per lapis, urutan tetap (a–g). Detail tiap lapis ada di bagian
   alasan>; hasil: <N klaim gerak diperiksa, M sepakat, K berbeda —
   dirinci di Celah>
 - Label bukti yang dipakai: <daftar>
+- Teks layar (OCR): <dijalankan: mesin + jumlah kotak / `[TIDAK TERUKUR — tanpa OCR]`>
 - Batasan: <apa yang tidak terjangkau>
 
 ## Angka dasar (terukur)
@@ -711,6 +649,7 @@ terukur menggantikan kesan bebas untuk butir yang terukur. Bila
 protokol baca V4 dijalankan (Tahap 1.5), bacaannya ikut menjadi
 bahan sintesis lapis ini: konsistensi sistem kartu/aksen diagram
 antar shot, hierarki teks layar, dan pola kelas frame.
+Aturan sintesis (perbaikan C3/A5, 2026-12-03): `aset_berulang` ≥3 = temuan — laporkan aset dan waktu kemunculannya sebagai temuan lapis ini (pelanggaran anggaran tampil aset ≤2 shot); 2 kemunculan hanya dicatat sebagai info.
 
 **(6) Bedah visual per adegan.** Shot list bernomor mengikuti Tahap 1.
 Per shot: rentang waktu + rentang frame + judul singkat, lalu blok
@@ -777,6 +716,8 @@ deconstructor:
 [lens/DOF]. [Duration]s.
 ```
 
+**Bila Lapis K dijalankan (efisiensi C9/E-8, 2026-12-03):** prompt rekreasi hanya untuk shot yang dirutekan GENERATE AI / ANIMATE kode, atau atas permintaan platform eksplisit user; untuk rute BUAT / CARI / ARSIP-STILL, `brief_create` / spesifikasi K adalah brief hilirnya (jangan duplikasi). Tanpa Lapis K, lapis (8) tetap seperti di atas.
+
 Sesuaikan dengan platform target bila disebut user (Seedance: sintaks
 kamera native, < 250 kata, gerakan dulu; Kling: paragraf padat +
 "cinematic"/"8K" + aspect ratio; Veo: bahasa natural, busur temporal).
@@ -809,73 +750,25 @@ dieksekusi, bukan kesan.
 
 ## Serapan alat open-source (alat, bukan donor metode)
 
-Alat berikut dipakai sebagai dependensi yang dijalankan — kodenya
-tidak disalin ke skill ini (donor metode tercatat di pembuka dan
-di `references/kandidat-sintesis.md`):
+Dipakai sebagai dependensi yang dijalankan — kodenya tidak disalin ke
+skill ini. Registry lisensi model: `references/lisensi-model.md`
+(efisiensi C9/E-2, 2026-12-03).
 
-- **PySceneDetect** (Breakthrough, BSD-3-Clause) — **DISERAP
-  sebagai alat**: detektor adegan opsional `ukur_video.py
-  --detector scenedetect` (ContentDetector); mode ffmpeg tetap
-  baku dan keluarannya tidak berubah.
-- **faster-whisper** (SYSTRAN, MIT) — **DISERAP sebagai alat**:
-  mesin transkrip Tahap 2, `scripts/transkrip_video.py`.
-- **yt-dlp** (Unlicense) — **DISERAP sebagai alat**: unduh intake
-  Tahap 0 untuk masukan URL — hanya dengan izin user, bukan
-  langkah default (lihat Tahap 0).
-- **signalstats** (filter bawaan ffmpeg, LGPL/GPL mengikuti build
-  ffmpeg) — **DISERAP sebagai alat**: lintasan ukur luminans/saturasi
-  per frame untuk `ukur_visual.py` Tahap 1.5 (palet/tone Lapis
-  Visual Dalam V1); tidak ada kode yang disalin, filter dipanggil
-  lewat ffprobe.
-- **OpenCV (cv2) — algoritma CV klasik bawaannya** (Shi-Tomasi
-  `goodFeaturesToTrack`, Canny, `HoughLinesP`, Sobel, Laplacian) —
-  **DISERAP sebagai alat**: mesin hitung komposisi + cahaya Lapis
-  Visual Dalam V2 di `ukur_visual.py` Tahap 1.5; API yang dipakai
-  stabil di cv2 5.x yang sudah terpasang di `venv-analyzer`,
-  tanpa pin baru. Detektor wajah YuNet (`cv2.FaceDetectorYN`)
-  dirancang sebagai jalur opsional `--model-yunet` tetapi modelnya
-  BELUM diserap — belum ada berkas model terverifikasi di skill
-  ini, jadi jalur wajah belum aktif/teruji.
-- **Places365 ResNet50** (CSAILVision; kode MIT, bobot pretrained
-  CC BY — registry: `references/lisensi-model.md`) —
-  **DISERAP sebagai alat**: mesin jenis latar Lapis V3 di
-  `scripts/ukur_objek_latar.py` Tahap 1.5, dijalankan lewat
-  torchvision di `venv-visual`; bobot diunduh sekali ke folder
-  model di luar skill dan dicatat path + ukurannya di berkas uji
-  paket V3.
-- **Depth Anything V2 Small** (depth-anything, lewat transformers) —
-  **DISERAP sebagai alat**: mesin statistik kedalaman latar
-  Lapis V3 di skrip yang sama; lisensi **Apache-2.0** untuk varian
-  Small yang dipakai (Base/Large/Giant berlisensi CC-BY-NC-4.0 —
-  jangan ganti varian tanpa cek ulang); registry:
-  `references/lisensi-model.md`.
-- **Grounding DINO tiny** (IDEA-Research, lewat transformers) —
-  **DISERAP sebagai alat**: mesin inventaris objek
-  open-vocabulary Lapis V3 di skrip yang sama (bertingkat
-  1 frame/shot — lihat Tahap 1.5); lisensi **Apache-2.0** (kode +
-  bobot, termasuk varian tiny yang dipakai); registry:
-  `references/lisensi-model.md`. SAM 2 BELUM diserap (ditunda —
-  belum diprobe, terberat di kelasnya).
+| Alat | Lisensi | Dipakai untuk |
+|---|---|---|
+| PySceneDetect | BSD-3-Clause | detektor adegan opsional `ukur_video.py --detector scenedetect`; mode ffmpeg tetap baku |
+| faster-whisper | MIT | mesin transkrip Tahap 2 (`transkrip_video.py`) |
+| yt-dlp | Unlicense | unduh intake Tahap 0 (URL) — hanya dengan izin user, bukan langkah default |
+| signalstats (ffmpeg) | LGPL/GPL mengikuti build ffmpeg | luminans/saturasi per frame, V1; filter dipanggil, tak ada kode disalin |
+| OpenCV (cv2) klasik | (pustaka terpasang) | komposisi + cahaya V2; YuNet (`--model-yunet`) BELUM diserap — jalur wajah belum aktif/teruji |
+| Places365 ResNet50 | kode MIT, bobot CC BY | jenis latar V3 (`~/venv-visual`); bobot diunduh sekali ke folder model di luar skill |
+| Depth Anything V2 Small | Apache-2.0 (Base/Large/Giant CC-BY-NC-4.0 — jangan ganti varian tanpa cek ulang) | statistik kedalaman V3 |
+| Grounding DINO tiny | Apache-2.0 (kode + bobot) | inventaris objek V3, 1 frame/shot; SAM 2 BELUM diserap (ditunda) |
 
 ## Hubungan dengan skill lain
 
-- **video-scene-deconstructor** — donor lapis (6) + (8); skill ini
-  mewarisi blok analisisnya dan menambahkan pipeline tool + lapis isi.
-- **video-breakdown** (naticorrea-03, MIT) — donor lapisan breakdown
-  v2: `times.txt` + `pacing.txt` di Tahap 0–1 dan Angka dasar;
-  metodenya ditulis ulang di `references/breakdown-pacing.md`.
-- **video-analyze** (Mharis-code, MIT) — donor lapisan pola &
-  pelaporan v2: taksonomi hook/CTA + madlib di lapis (7), Intisari
-  format & sudut, dan Replication playbook; kerangkanya ditulis
-  ulang di `references/pola-hook-cta.md`.
-- **youtube-video-analyzer** (dmazumdar186; lisensi belum jelas,
-  disadur atas izin user) — donor lapisan video panjang v3: dedup
-  dhash, grid tiling, dry-run kalibrasi, profil kreator; ditulis
-  ulang di `references/video-panjang.md`.
-- **claude-vision** (mikefutia; lisensi belum jelas, disadur atas
-  izin user) — donor lapisan cross-check gerak v3: Gemini native
-  sebagai pemeriksa silang klaim gerak/transisi; protokolnya di
-  `references/cross-check-gemini.md`.
+(Donor metode tidak didaftar di sini — lihat tabel donor di pembuka dan `references/lisensi-model.md`; efisiensi C9/E-2, 2026-12-03.)
+
 - **script-analyzer** — padanan teks dari keluarga analyzer yang
   sama: membedah naskah/transkrip video (bukan videonya). Transkrip
   bertimestamp hasil Tahap 2 skill ini adalah masukan sahnya, dan

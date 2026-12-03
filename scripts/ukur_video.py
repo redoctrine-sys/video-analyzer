@@ -31,6 +31,21 @@ def detect_cuts_scenedetect(video, dur):
     starts = [start.seconds for start, _end in sm.get_scene_list()]
     return sorted(set(round(c, 2) for c in starts[1:] if 0.05 < c < dur - 0.05))
 
+def dist_lines(gaps):
+    """Distribusi panjang shot (perbaikan C8/V-2): baris teks untuk pacing.txt. Stdlib saja, deterministik."""
+    if not gaps: return []
+    g = sorted(gaps)
+    def pct(q):  # persentil interpolasi linear
+        k = (len(g) - 1) * q; lo = int(k); hi = min(lo + 1, len(g) - 1)
+        return g[lo] + (g[hi] - g[lo]) * (k - lo)
+    p10, p50, p90 = pct(.1), pct(.5), pct(.9)
+    mu = statistics.mean(g); cv = (statistics.pstdev(g) / mu) if mu else 0.0
+    out = [f"shots <1s: {sum(x < 1 for x in g)}", f"shots >=10s: {sum(x >= 10 for x in g)}",
+           f"shots >=20s: {sum(x >= 20 for x in g)}", f"shot length p10/p50/p90: {p10:.2f}/{p50:.2f}/{p90:.2f}s",
+           f"cv shot length: {cv:.2f}"]
+    out.append(f"bimodality p90/p10: {p90 / p10:.2f}" if p10 > 0 else "bimodality p90/p10: n/a (p10=0)")
+    return out
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video"); ap.add_argument("--out", required=True)
@@ -109,6 +124,7 @@ def main():
         if gaps:
             f.write(f"longest static stretch: {max(gaps):.2f}s (from {bounds[li]:.1f}s to {bounds[li + 1]:.1f}s)\n")
             f.write(f"shortest gap: {min(gaps):.2f}s\n")
+        for l in dist_lines(gaps): f.write(l + "\n")
         f.write("flags: " + ("; ".join(flags) if flags else "none, pacing looks normal") + "\n")
     with open(os.path.join(WORK, "scenes.csv"), "w") as f:
         f.write("shot,start_s,end_s,duration_s\n")

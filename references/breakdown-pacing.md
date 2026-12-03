@@ -47,6 +47,20 @@ berurutan (= durasi shot hasil deteksi).
 | Rentang statis terpanjang | Jeda terbesar + posisi awal–akhirnya |
 | CPM | Cuts per minute = jumlah cut / durasi (menit) |
 | Distribusi jeda | Jeda terpendek & terpanjang; bila perlu per babak |
+| `shots_lt_1s` | Jumlah shot < 1 dtk (perbaikan C8, 2026-12-03) |
+| `shots_ge_10s` / `shots_ge_20s` | Jumlah shot ≥ 10 dtk / ≥ 20 dtk (perbaikan C8, 2026-12-03) |
+| p10 / p50 / p90 | Persentil panjang shot (interpolasi linear) (perbaikan C8, 2026-12-03) |
+| `cv_shot_length` | Simpangan baku (populasi) / rata-rata panjang shot (perbaikan C8, 2026-12-03) |
+| `bimodality` (p90/p10) | Rasio p90 terhadap p10; besar = campuran shot sangat pendek dan sangat panjang (perbaikan C8, 2026-12-03) |
+
+Aturan batas (v1) (perbaikan C8, 2026-12-03): bila `visual.json` punya seksi `v1`, hitung
+ulang pacing dari **gabungan** batas `scenes.csv` + batas sapuan
+(sapuan) ke `pacing-v1.txt`. `pacing.txt` dari detektor saja diberi
+flag `artefak-dissolve?` bila sapuan menemukan >2× batas detektor
+(still + dissolve lolos ambang — mis. Tambora: 4 vs 55). Status:
+`ukur_video.py` kini menulis baris distribusi di atas ke `pacing.txt`;
+penulisan `pacing-v1.txt` + flag `artefak-dissolve?` **belum
+diimplementasi** (butuh pembacaan `visual.json`, di luar `ukur_video.py`).
 
 ### Flag otomatis (ambang baku)
 

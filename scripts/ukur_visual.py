@@ -31,8 +31,12 @@ seksi lain milik video lama TIDAK dibawa) dan objek-latar.json dihapus. Jalan V2
 itu wajib diulang; spesifikasi campuran dua video tidak bisa terbit dari folder bekas --paksa.
 Di sisi konsumen, keputusan_sumber.py menolak objek-latar yang cap sha-nya tidak cocok dengan
 visual.json yang dibaca.
+PENGULANGAN ASET (perbaikan C3/A5 / usulan V-4, 2026-12-03): V1 juga men-dhash semua frame contoh dan menulis
+visual_dalam.v1.aset_berulang = [{frame, muncul_di:[t...], jumlah, status}] — gambar yang sama/hampir sama
+(Hamming <6) muncul di shot tak bersebelahan; >=3 kemunculan = TEMUAN, 2 = info. Kedua kali dipakai sebagai
+pemeriksa kedua di samping gerbang rencana/sourcing/perakitan (anggaran tampil aset <=2 shot per produksi).
 Butuh: ffmpeg/ffprobe di PATH (V1); Python 3 dengan numpy, Pillow, opencv (cv2), scikit-learn
-(semua tersedia di venv-analyzer). Skrip memeriksa prasyarat di AWAL dan berhenti dengan pesan jelas.
+(semua tersedia di ~/venv-analyzer). Skrip memeriksa prasyarat di AWAL dan berhenti dengan pesan jelas.
 """
 import argparse, csv, hashlib, json, math, os, re, shutil, struct, subprocess, sys, tempfile, wave
 
@@ -579,6 +583,43 @@ def metrik_cahaya(gray, warna_bgr, box):
             "rata_rgb": [round(mr, 1), round(mg, 1), round(mb, 1)],
             "arah_cahaya_kandidat": ({"arah": arah, "status": "kandidat_[T]"} if arah else None)}
 
+def aset_berulang(rencana, ambang=6):
+    """Pengulangan aset lintas shot (perbaikan C3/A5 / usulan V-4, 2026-12-03).
+    dhash 64-bit semua frame contoh; kelompokkan frame dengan Hamming < ambang terhadap
+    wakil kelompok. Frame dari shot-shot BERURUTAN dilebur jadi satu kemunculan (itu satu
+    tampilan, bukan pengulangan); kemunculan dihitung dari run shot yang terputus.
+    Keluaran: [{frame, muncul_di:[t...], jumlah, status}] — >=3 kemunculan = 'TEMUAN',
+    2 = 'info'. rencana = [(shot_dict, t, path)]."""
+    import cv2, numpy as np
+    daftar = []  # (shot, t, path, hash)
+    for s, t, p in rencana:
+        g = cv2.imread(p, cv2.IMREAD_GRAYSCALE)
+        if g is None:
+            continue
+        k = cv2.resize(g, (9, 8), interpolation=cv2.INTER_AREA).astype(int)
+        daftar.append((s["shot"], t, p, (k[:, 1:] > k[:, :-1]).flatten()))
+    klp = []  # tiap kelompok: {"wakil": hash, "anggota": [(shot, t, path)]}
+    for sh, t, p, h in daftar:
+        for kl in klp:
+            if int((kl["wakil"] != h).sum()) < ambang:
+                kl["anggota"].append((sh, t, p)); break
+        else:
+            klp.append({"wakil": h, "anggota": [(sh, t, p)]})
+    hasil = []
+    for kl in klp:
+        ang = sorted(kl["anggota"], key=lambda x: x[1])
+        muncul, shot_akhir = [], None
+        for sh, t, _p in ang:
+            if shot_akhir is None or sh - shot_akhir > 1:
+                muncul.append(round(t, 2))  # kemunculan baru (tidak bersebelahan)
+            shot_akhir = sh
+        if len(muncul) >= 2:
+            hasil.append({"frame": os.path.basename(ang[0][2]), "muncul_di": muncul,
+                          "jumlah": len(muncul), "status": "TEMUAN" if len(muncul) >= 3 else "info"})
+    hasil.sort(key=lambda x: -x["jumlah"])
+    return hasil
+
+
 def jalan_v2(WORK, a):
     """Lapis V2: baca seksi v1 + frame contoh di folder kerja, tulis seksi visual_dalam.v2."""
     import cv2, numpy as np
@@ -680,7 +721,7 @@ def main():
     a = ap.parse_args()
     if a.lapis == "v3":
         gagal("lapis v3 tidak tinggal di skrip ini — ia skrip terpisah scripts/ukur_objek_latar.py "
-              "(Lapis V3: objek & latar, sejak v3.7.0). Jalankan: venv-visual/bin/python "
+              "(Lapis V3: objek & latar, sejak v3.7.0). Jalankan: ~/venv-visual/bin/python "
               "scripts/ukur_objek_latar.py <visual.json>. Di skrip ini pakai --lapis v1, v2, atau semua.")
     if a.lapis == "v2":
         # V2 menumpang keluaran V1 di folder kerja — video sumber tidak perlu ada.
@@ -689,7 +730,7 @@ def main():
             import numpy as np  # noqa: F401
             from PIL import Image  # noqa: F401
         except ImportError as e:
-            gagal(f"butuh numpy + Pillow + opencv di venv (venv-analyzer): {e}")
+            gagal(f"butuh numpy + Pillow + opencv di venv (~/venv-analyzer): {e}")
         jalan_v2(os.path.abspath(a.out), a)
         return
     video = os.path.abspath(a.video)
@@ -705,7 +746,7 @@ def main():
         from PIL import Image  # noqa: F401
         from sklearn.cluster import KMeans  # noqa: F401
     except ImportError as e:
-        gagal(f"butuh numpy + Pillow + opencv + scikit-learn di venv (venv-analyzer): {e}")
+        gagal(f"butuh numpy + Pillow + opencv + scikit-learn di venv (~/venv-analyzer): {e}")
     WORK = a.out; VFR = os.path.join(WORK, "visual_frames")
     os.makedirs(VFR, exist_ok=True)
 
@@ -890,6 +931,11 @@ def main():
     transisi.sort(key=lambda x: x["t"])
     print(f"kandidat sapuan: {len(sapuan)}")
 
+    # ---------- pengulangan aset lintas shot (C3/A5, V-4) ----------
+    berulang = aset_berulang(rencana)
+    n_temuan = sum(1 for x in berulang if x["status"] == "TEMUAN")
+    print(f"aset_berulang: {len(berulang)} kelompok ({n_temuan} TEMUAN >=3 kemunculan, sisanya info 2x)")
+
     # ---------- agregat ----------
     distribusi = {}
     for tr in transisi:
@@ -924,7 +970,8 @@ def main():
     vd["sha_video"] = video_sha; vd["video"] = os.path.basename(video)  # cap kepemilikan folder (T1)
     vd["v1"] = {"transisi": transisi,
                 "shot": [per_shot[k] for k in sorted(per_shot)],
-                "agregat": agregat}
+                "agregat": agregat,
+                "aset_berulang": berulang}
     with open(vpath, "w") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
     print(f"SELESAI: {len(transisi)} transisi, {len(per_shot)} shot terukur -> {vpath}")

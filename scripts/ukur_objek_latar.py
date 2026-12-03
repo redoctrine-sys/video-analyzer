@@ -29,7 +29,7 @@ Aturan probe yang mengikat (probe-v3.md, folder riset):
     dibebaskan sebelum model berikutnya dimuat.
 
 Pakai:
-  venv-visual/bin/python ukur_objek_latar.py <visual.json> \
+  ~/venv-visual/bin/python ukur_objek_latar.py <visual.json> \
       [--out <objek-latar.json>] [--kedalaman CEPAT|STANDAR|DALAM] \
       [--frame-per-shot 1|3] [--prompt "person . airplane . ..."] \
       [--dir-model <folder-bobot-places365>]
@@ -58,7 +58,7 @@ Pakai:
                    mengunduh dari CSAIL.
 
 Prasyarat diperiksa di AWAL; kekurangan berhenti dengan pesan jelas + kode
-keluar 2 (pola skrip analyzer lain). Jalan dengan venv-visual/bin/python
+keluar 2 (pola skrip analyzer lain). Jalan dengan ~/venv-visual/bin/python
 (torch + transformers + torchvision) — BUKAN venv-analyzer.
 """
 import argparse, gc, json, os, resource, shutil, sys, time, urllib.request
@@ -391,7 +391,7 @@ def main():
         import torch, transformers, torchvision  # noqa: F401
     except Exception as e:
         gagal(f"pustaka model tidak termuat ({e}) — jalankan dengan "
-              "venv-visual/bin/python, bukan venv-analyzer")
+              "~/venv-visual/bin/python, bukan venv-analyzer")
 
     d, vd, shots, folder, dir_frames = baca_masukan(a.visual_json)
     kedalaman = a.kedalaman or vd.get("kedalaman") or "STANDAR"

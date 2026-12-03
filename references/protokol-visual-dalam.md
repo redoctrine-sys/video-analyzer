@@ -137,7 +137,7 @@ Shot berpenanda/kandidat diagram menambah **blok karakter diagram**
    terbesar/dominan → terkecil. Bedakan teks diegetik (di dalam
    dunia adegan), teks kartu/UI, dan subtitle bakar. Yang tidak
    terbaca tuntas pada frame utuh wajib dicoba di ubin sebelum
-   dinyatakan `[TIDAK TERBACA]`. Slot OCR: lihat §7 — tanpa OCR,
+   dinyatakan `[TIDAK TERBACA]`. OCR adalah masukan wajib bila mesin tersedia (`ukur_teks_layar.py`); tanpa OCR, butir teks layar berstatus `[TIDAK TERUKUR — tanpa OCR]` di Basis bukti; pemilihan mesin = keputusan D1 user (perbaikan C1/A2, 2026-12-03). Lihat §7 — tanpa OCR,
    butir ini bacaan mata dan hierarki dilabeli `[INFERENSI]`
    kecuali kutipan teksnya sendiri (`[TERBUKTI-TEKS-LAYAR]`).
 6. **Kelas frame.** Satu kelas isi dominan dari kosakata kolom
@@ -232,12 +232,15 @@ Shot berpenanda/kandidat diagram menambah **blok karakter diagram**
   menantang ukur, bukan ukur baru.
 - Yang tidak terbaca = `[TIDAK TERBACA]`; isi tidak ditebak.
 
-## 7. Slot OCR (gerbang keputusan D1 — belum diputus)
+## 7. Slot OCR (gerbang keputusan D1 — mesin belum diputus)
 
+OCR adalah masukan wajib bila mesin tersedia (`ukur_teks_layar.py`);
+tanpa OCR, butir teks layar berstatus `[TIDAK TERUKUR — tanpa OCR]`
+di Basis bukti; pemilihan mesin = keputusan D1 user (perbaikan C1/A2, 2026-12-03).
 Tesseract TIDAK terpasang di mesin ini dan mesin OCR baku belum
-diputuskan user. Karena itu protokol ini berjalan **tanpa OCR**:
-teks layar adalah bacaan mata pada frame/ubin (butir 5). Bila suatu
-hari OCR tersedia, hasil kotaknya masuk sebagai masukan OPSIONAL
+diputuskan user. Karena itu protokol ini berjalan **tanpa OCR**
+untuk saat ini: teks layar adalah bacaan mata pada frame/ubin
+(butir 5). Bila OCR tersedia, hasil kotaknya masuk sebagai masukan
 pada dua tempat — hierarki teks butir 5 (ukuran kotak = hierarki
 terukur) dan pemicu blok diagram §5 — tanpa mengubah butir lain.
 Tidak ada langkah protokol yang menunggu OCR.
