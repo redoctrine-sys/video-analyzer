@@ -229,27 +229,68 @@ penuh di `references/breakdown-pacing.md`:
 
 Pemeriksa kedua teks layar (pemeriksa utama ada di skill create): OCR
 atas SELURUH video pada 2 fps, lalu empat turunan terukur.
-- **Perintah:** `python3 -I scripts/ukur_teks_layar.py <video> --out
-  <folder-kerja>` (opsi `--pita-bawah 0.125 --margin 0.02
+- **Perintah:** `~/venv-analyzer/bin/python -I scripts/ukur_teks_layar.py
+  <video> --out <folder-kerja>` (opsi `--pita-bawah 0.125 --margin 0.02
   --ambang-kartu 0.05`); ulang turunan atas OCR yang ada:
-  `--dari-json teks-layar.json`.
-- **Prasyarat:** mesin OCR OPSIONAL (`rapidocr_onnxruntime`, lalu
-  `pytesseract`+biner tesseract); pemilihan mesin = keputusan D1
-  user. Tanpa mesin: kode keluar 2, pesan "mesin OCR tidak
-  terpasang — lapis teks layar [TIDAK TERUKUR — tanpa OCR]".
-- **Keluaran:** `teks-layar.json` ({t, box 0–1, teks, conf}) dan
-  `teks-layar-ringkas.txt`: kebocoran_kode (kode kerja seperti
-  `K1`, `C-09`, frasa kerja `konflik terbuka`/`tabel konflik`/
-  `perlakuan konflik`/`celah terbuka`/`celah riset`/`lembar fakta`/
-  `rakitan`/`rekon`), tabrakan_teks (teks vs pita subtitle ≥0,5 dtk),
-  margin (kandidat teks terpotong), detik_teks_per_menit +
-  kartu_beruntun_terpanjang. Label: `[TERBUKTI-OCR]`.
-- **Aturan:** satu hit kebocoran_kode = **TEMUAN MERAH** di laporan.
-  Tanpa OCR, butir teks layar di Basis bukti ditulis
-  `[TIDAK TERUKUR — tanpa OCR]`.
-- **Status [T]:** belum dijalankan pada video nyata — mesin OCR
-  belum terpasang, keputusan D1 (pilih mesin) menunggu user;
-  logika turunan baru diuji pada data sintetis.
+  `--dari-json teks-layar.json`. Jalan video berjalan **bertahap
+  sebagai perilaku bawaan**: hasil per frame ditulis ke
+  `teks-layar.frame.jsonl` dan jalan yang terbunuh dilanjutkan
+  otomatis oleh perintah yang sama (ikatan sha256 video + fps +
+  konf-min + mesin; keadaan yang tidak cocok ditolak). Mode lama
+  sekali-jalan tetap tersedia lewat `--sekali-jalan`.
+- **Prasyarat:** mesin OCR — keputusan D1 user (2026-12-03):
+  **RapidOCR** (`rapidocr-onnxruntime`, teruji 1.4.4, terpasang di
+  `~/venv-analyzer`) sebagai mesin baku; `pytesseract`+biner
+  tesseract sebagai cadangan. Jalankan selalu dengan interpreter
+  venv di atas — `python3` sistem tidak membawa mesinnya. Model
+  PP-OCRv4 andal untuk aksara Latin/CJK; aksara lain (mis. Sinhala)
+  terbaca sebagai sampah dan menjadi derau turunan (c). Tanpa
+  mesin: kode keluar 2, pesan "mesin OCR tidak terpasang — lapis
+  teks layar [TIDAK TERUKUR — tanpa OCR]".
+- **Keluaran:** `teks-layar.json` ({meta: sha256 video, fps,
+  konf-min, mesin, status lengkap/parsial; items: {t, box 0–1,
+  teks, conf}}), `teks-layar.frame.jsonl` (keadaan bertahap per
+  frame), dan `teks-layar-ringkas.txt`: kebocoran_kode (kode kerja
+  seperti `K1`, `C-09`, frasa kerja `konflik terbuka`/`tabel
+  konflik`/`perlakuan konflik`/`celah terbuka`/`celah riset`/
+  `lembar fakta`/`rakitan`/`rekon`), tabrakan_teks (teks vs pita
+  subtitle ≥0,5 dtk), margin (kandidat teks terpotong),
+  detik_teks_per_menit + kartu_beruntun_terpanjang. Label:
+  `[TERBUKTI-OCR]`. Turunan hanya terbit bila data lengkap, atau
+  berlabel **PARSIAL s/d mm:ss** bila jalan terputus.
+- **Aturan:** satu hit kebocoran_kode = kandidat **TEMUAN MERAH** —
+  dinyatakan final hanya sesudah konfirmasi mata atas frame-nya
+  (lihat Catatan batas). Tanpa OCR, butir teks layar di Basis
+  bukti ditulis `[TIDAK TERUKUR — tanpa OCR]`.
+- **Catatan batas terukur (2026-12-03):** (b) tabrakan_teks hanya
+  melihat irisan kotak non-subtitle × subtitle — tabrakan TIDAK
+  terdeteksi bila teks isi berpusat di dalam pita (terklasifikasi
+  subtitle) atau bila tumpukan meleburkan bacaan OCR jadi satu
+  kotak; 0 rentang pada film pra-pita BUKAN bukti bersih. (a) dapat
+  berpositif-palsu — pada artefak data berlabel mikro padat (mis.
+  kode stasiun seismogram, conf rendah) maupun pada teks sah
+  berkeyakinan tinggi yang kebetulan cocok pola (mis. "Jet F-16
+  dan C-130") — karena itu **setiap** hit (a) wajib dikonfirmasi
+  mata sebelum TEMUAN MERAH dinyatakan final. Sebaliknya 0 hit
+  (a) BUKAN bukti bersih: salah baca 0↔O dan 1↔I dapat
+  menyembunyikan kode, dan `[T]`/`TODO` belum dipola. (c) tidak
+  memeriksa tepi bawah; kandidatnya mencakup derau tetap: judul
+  lebar-penuh by-design, kredit bergulir, dan papan aksara
+  non-Latin yang salah baca — triase mata wajib.
+- **Status [T]:** SUDAH dijalankan pada video nyata (2026-12-03,
+  RapidOCR 1.4.4) — dengan catatan jalur: Peraliya final-bersih
+  (770 frame) dan Juliane-Fern final (859 frame) diproses lewat
+  **driver bertahap di luar skill**, dan turunan resmi dijalankan
+  atas hasilnya lewat `--dari-json`; jalur resmi ujung-ke-ujung
+  dalam satu proses skrip baru selesai pada video sintetis 4 dtk.
+  Terbukti: turunan (a) menangkap kode betulan pada **teks
+  sintetis** (di dua film nyata tidak ada kebocoran asli untuk
+  ditangkap); turunan (c) menangkap cacat tepi yang diketahui.
+  Terbatas: turunan (b) GAGAL pada lima jendela tabrakan
+  terdokumentasi; presisi (c) rendah. Laporan:
+  `workspace/uji-rapidocr-20261203.md`. Sejak perbaikan tahap 3
+  rantai malam (2026-12-03), mode bertahap itu menjadi perilaku
+  bawaan skrip sendiri. Status tetap [T].
 
 ### Tahap 1.5 — Lapis Visual Dalam (ukur_visual.py)
 
@@ -385,9 +426,9 @@ user 2026-12-02, ditulis ulang dengan kode sendiri).
   dalam format baku protokol, tinggal di **laporan analisis**
   (diringkas ke lapis (5), ditulis per shot di lapis (6)) — bukan
   JSON, dan koreksinya tidak menimpa `visual.json`. Protokol
-  berjalan TANPA OCR (teks layar = bacaan mata pada frame/ubin;
-  kotak OCR adalah masukan opsional menunggu keputusan user soal
-  mesin OCR). Bukti jalan V4: 11 frame uji terisi penuh (konfirmasi + koreksi label `v2` dengan alasan). Rincian: `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
+  berjalan dengan bacaan mata pada frame/ubin; kotak OCR dari
+  `ukur_teks_layar.py` (RapidOCR — mesin baku keputusan D1 user,
+  2026-12-03) adalah masukan terukur opsional. Bukti jalan V4: 11 frame uji terisi penuh (konfirmasi + koreksi label `v2` dengan alasan). Rincian: `references/visual-dalam.md` bagian "Riwayat kalibrasi" (efisiensi C9/E-1, 2026-12-03).
 
 ### Lapis K — Spesifikasi Keputusan Sumber (keputusan_sumber.py)
 

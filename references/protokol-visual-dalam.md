@@ -137,7 +137,7 @@ Shot berpenanda/kandidat diagram menambah **blok karakter diagram**
    terbesar/dominan → terkecil. Bedakan teks diegetik (di dalam
    dunia adegan), teks kartu/UI, dan subtitle bakar. Yang tidak
    terbaca tuntas pada frame utuh wajib dicoba di ubin sebelum
-   dinyatakan `[TIDAK TERBACA]`. OCR adalah masukan wajib bila mesin tersedia (`ukur_teks_layar.py`); tanpa OCR, butir teks layar berstatus `[TIDAK TERUKUR — tanpa OCR]` di Basis bukti; pemilihan mesin = keputusan D1 user (perbaikan C1/A2, 2026-12-03). Lihat §7 — tanpa OCR,
+   dinyatakan `[TIDAK TERBACA]`. OCR adalah masukan wajib bila mesin tersedia (`ukur_teks_layar.py`); tanpa OCR, butir teks layar berstatus `[TIDAK TERUKUR — tanpa OCR]` di Basis bukti; mesin baku = RapidOCR, keputusan D1 user (2026-12-03; perbaikan C1/A2). Lihat §7 — tanpa OCR,
    butir ini bacaan mata dan hierarki dilabeli `[INFERENSI]`
    kecuali kutipan teksnya sendiri (`[TERBUKTI-TEKS-LAYAR]`).
 6. **Kelas frame.** Satu kelas isi dominan dari kosakata kolom
@@ -232,18 +232,22 @@ Shot berpenanda/kandidat diagram menambah **blok karakter diagram**
   menantang ukur, bukan ukur baru.
 - Yang tidak terbaca = `[TIDAK TERBACA]`; isi tidak ditebak.
 
-## 7. Slot OCR (gerbang keputusan D1 — mesin belum diputus)
+## 7. Slot OCR (keputusan D1 — RapidOCR mesin baku, 2026-12-03)
 
 OCR adalah masukan wajib bila mesin tersedia (`ukur_teks_layar.py`);
 tanpa OCR, butir teks layar berstatus `[TIDAK TERUKUR — tanpa OCR]`
-di Basis bukti; pemilihan mesin = keputusan D1 user (perbaikan C1/A2, 2026-12-03).
-Tesseract TIDAK terpasang di mesin ini dan mesin OCR baku belum
-diputuskan user. Karena itu protokol ini berjalan **tanpa OCR**
-untuk saat ini: teks layar adalah bacaan mata pada frame/ubin
-(butir 5). Bila OCR tersedia, hasil kotaknya masuk sebagai masukan
-pada dua tempat — hierarki teks butir 5 (ukuran kotak = hierarki
-terukur) dan pemicu blok diagram §5 — tanpa mengubah butir lain.
-Tidak ada langkah protokol yang menunggu OCR.
+di Basis bukti. Mesin baku sudah diputuskan user (keputusan D1,
+2026-12-03): **RapidOCR** (`rapidocr-onnxruntime`, teruji 1.4.4)
+terpasang di `~/venv-analyzer`; jalankan skrip dengan
+`~/venv-analyzer/bin/python -I` — interpreter sistem tidak membawa
+mesinnya. `pytesseract`+biner tesseract adalah cadangan (biner
+tesseract TIDAK terpasang di mesin ini). Model PP-OCRv4 andal untuk
+aksara Latin/CJK; aksara lain terbaca sebagai sampah. Bila OCR
+tersedia, hasil kotaknya masuk sebagai masukan pada dua tempat —
+hierarki teks butir 5 (ukuran kotak = hierarki terukur) dan pemicu
+blok diagram §5 — tanpa mengubah butir lain. Protokol ini sendiri
+tetap berjalan dengan bacaan mata pada frame/ubin (butir 5); tidak
+ada langkah protokol yang menunggu OCR.
 
 ## 8. Batas yang dikenal (dari uji penerimaan V4, 2026-12-02)
 
